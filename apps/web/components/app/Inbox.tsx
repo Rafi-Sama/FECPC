@@ -88,16 +88,3 @@ export function InboxItem({ n, full }: { n: Note; full?: boolean }) {
     </div>
   );
 }
-
-/** The colour key, so the tones are never a guess. */
-export function ToneKey() {
-  return (
-    <div className="inbox-key" aria-label="Notification colours">
-      {(Object.keys(TONES) as InboxTone[]).map((t) => (
-        <span key={t} data-tone={t}>
-          <i aria-hidden /> {TONES[t].label}
-        </span>
-      ))}
-    </div>
-  );
-}

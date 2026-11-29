@@ -89,7 +89,7 @@ export const reports = {
   solves: [410, 520, 480, 690, 760, 720, 910, 1040],
 };
 
-// Placeholder courses and quiz questions for a fresh database (/app/courses, /app/quiz).
+// Placeholder courses and quiz questions for a fresh database (/train/learn/courses, /train/learn/quiz).
 export const courses = [
   {
     title: 'Competitive Programming Core: Algorithms & Data Structures',

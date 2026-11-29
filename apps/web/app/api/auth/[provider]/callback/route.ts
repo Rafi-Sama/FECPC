@@ -15,7 +15,7 @@ export async function GET(req: Request, ctx: RouteContext<'/api/auth/[provider]/
     'set-cookie': `fecpc_oauth=; Path=/api/auth/${provider}; Max-Age=0; HttpOnly; SameSite=Lax`,
   });
   const back = (error?: string) => {
-    headers.set('location', error ? `/login?error=${encodeURIComponent(error)}` : '/app');
+    headers.set('location', error ? `/login?error=${encodeURIComponent(error)}` : '/today');
     return new Response(null, { status: 303, headers });
   };
 

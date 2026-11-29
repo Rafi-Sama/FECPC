@@ -144,6 +144,32 @@ test('alumni jobs: listing, filters, create with validation & live preview schem
   assert.equal(delRes.deleted, true);
 });
 
+test('interview prep: a Codeforces link counts as solved once the Codeforces sync has it', async () => {
+  const { topics } = await listInterviewTopics(db(), 'tasnim');
+  const topic = topics[0]!;
+  const { id } = (
+    await db().query(
+      `insert into interview_problems (topic_id, title, url, difficulty) values ($1, 'Way Too Long Words', 'https://codeforces.com/contest/71/problem/a', 'easy') returning id`,
+      [topic.id],
+    )
+  ).rows[0];
+  const before = await getInterviewTopicDetail(db(), 'tasnim', { topicId: topic.id });
+  const mine = () => before.problems.find((p) => p.id === id)!;
+  assert.equal(mine().solved, false);
+  await db().query(
+    `insert into cf_solves (user_id, problem) values ('tasnim', '71A') on conflict do nothing`,
+  );
+  const after = await getInterviewTopicDetail(db(), 'tasnim', { topicId: topic.id });
+  const p = after.problems.find((x) => x.id === id)!;
+  assert.equal(p.solved, true);
+  assert.equal(p.synced, true);
+  assert.equal(after.topic.solvedCount, before.topic.solvedCount + 1);
+  // Tasnim's Codeforces solves count for Tasnim only.
+  const other = await getInterviewTopicDetail(db(), 'anika', { topicId: topic.id });
+  assert.equal(other.problems.find((x) => x.id === id)!.synced, false);
+  await db().query(`delete from interview_problems where id = $1`, [id]);
+});
+
 test('interview prep: topics, tree progress, problems, tips & experiences', async () => {
   // List topics
   const { topics } = await listInterviewTopics(db(), 'tasnim');

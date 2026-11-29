@@ -1,7 +1,7 @@
 // Every change a member or officer can make. One entry point, one transaction, one row lock on the acting user.
 // This is the only place that decides what a role may DO; the interface merely hides what would be refused here.
 import { APPROVAL_THRESHOLD, announcements, CONTRIBUTION, sheet } from '@fecpc/content/member-area';
-import { cols, volunteerShifts, wiki } from '@fecpc/content/training';
+import { cols, volunteerShifts } from '@fecpc/content/training';
 import {
   can,
   canFully,
@@ -74,7 +74,14 @@ import {
   type ProfileField,
 } from '@fecpc/contracts';
 import { challengeHandlers, problemset, sheetHandlers } from './sheets.ts';
+
+// A roadmap problem `p` is solved for member $1 when ticked by hand, or, for a Codeforces link, when the member's
+// Codeforces sync has it (`synced`: those cannot be unticked).
+const IP_SYNCED = `exists (select 1 from cf_solves cs where cs.user_id = $1 and cs.problem = p.cf_id)`;
+const IP_SOLVED = `(exists (select 1 from interview_user_progress up where up.problem_id = p.id and up.user_id = $1) or ${IP_SYNCED})`;
 import { learningHandlers } from './learning.ts';
+import { isWikiPage, wikiHandlers } from './wiki.ts';
+import { financeMessageHandlers } from './finance-messages.ts';
 import {
   forgetShared,
   isAdmin,
@@ -214,9 +221,9 @@ const flip = (list: string[], id: string, on: boolean) =>
   on ? (list.includes(id) ? list : [...list, id]) : list.filter((x) => x !== id);
 
 // What each personal list accepts. Anything else is refused, so a list can never hold an id that earns XP for nothing.
-const lists: Record<string, (id: string) => boolean> = {
+const lists: Record<string, (id: string, c: Db) => boolean | Promise<boolean>> = {
   solved: (id) => sheet.some((p) => p.id === id),
-  done: (id) => wiki.some((w) => 'wiki:' + w.id === id),
+  done: (id, c) => isWikiPage(c, id),
   read: (id) => announcements.some((a) => a.id === id) || /^(an:\d{1,9}|n:[\w:.-]{1,70})$/.test(id),
 };
 // Shared switches: who may flip them. Everything not listed here is a personal preference.
@@ -419,12 +426,16 @@ const handlers: Record<string, Handler<Progress>> = {
   ...sheetHandlers,
   ...challengeHandlers,
   ...learningHandlers,
+  ...wikiHandlers,
+  ...financeMessageHandlers,
   async toggle(c, a, p, i) {
     const id = key(i.id),
       list = String(i.list),
       now = (has: boolean) => (typeof i.on === 'boolean' ? i.on : !has);
     if (lists[list]) {
-      need(lists[list](id), 'That item does not exist.');
+      need(await lists[list](id, c), 'That item does not exist.');
+      // A read wiki page stays read: its XP is earned once, and unmarking and marking again cannot farm it.
+      need(list !== 'done' || now(p.done.includes(id)), 'A page you have read stays read.');
       // Reading earns XP, so an inbox id or announcement must really be one this member was sent.
       if (list === 'read' && now(p.read.includes(id)) && !announcements.some((x) => x.id === id))
         need(await inInbox(c, a.id, id), 'That item does not exist.');
@@ -2078,7 +2089,14 @@ area(
 area(
   'Training',
   'sheetSave',
+  'sheetSuggest',
+  'sheetReview',
   'sheetDelete',
+  'wikiSave',
+  'wikiSuggest',
+  'wikiReview',
+  'wikiDelete',
+  'wikiVote',
   'challenge',
   'challengeDelete',
   'courseAdd',
@@ -2140,7 +2158,8 @@ export async function act(userId: string, input: unknown): Promise<unknown> {
     run = handlers[String(i.type)];
   if (!run || !Object.hasOwn(handlers, String(i.type))) throw new Fail(400, 'Unknown action.');
   // These read the Codeforces problemset (up to 15 s cold): fetch it before the transaction holds the actor's row.
-  if (i.type === 'challenge' || i.type === 'sheetSave') await problemset();
+  if (i.type === 'challenge' || i.type === 'sheetSave' || i.type === 'sheetSuggest')
+    await problemset();
   return tx(async (c) => {
     const u = (
       await c.query(
@@ -2453,6 +2472,8 @@ export async function listIdeas(
         (select count(*)::int from reactions r where r.target = 'idea:' || i.id) as upvotes,
         (select count(*)::int from idea_interests ii where ii.idea_id = i.id) as interested_count,
         (select count(*)::int from idea_interests ii where ii.idea_id = i.id and ii.status = 'accepted') as accepted_count,
+        (select coalesce(json_agg(x.user_id), '[]') from (select ii.user_id from idea_interests ii
+          where ii.idea_id = i.id and ii.status = 'accepted' order by ii.decided_at nulls last limit 3) x) as accepted_ids,
         (select ii.status from idea_interests ii where ii.idea_id = i.id and ii.user_id = $1) as my_interest,
         i.created_at, i.updated_at
       from ideas i
@@ -2494,6 +2515,8 @@ export async function getIdeaDetail(
         (select count(*)::int from reactions r where r.target = 'idea:' || i.id) as upvotes,
         (select count(*)::int from idea_interests ii where ii.idea_id = i.id) as interested_count,
         (select count(*)::int from idea_interests ii where ii.idea_id = i.id and ii.status = 'accepted') as accepted_count,
+        (select coalesce(json_agg(x.user_id), '[]') from (select ii.user_id from idea_interests ii
+          where ii.idea_id = i.id and ii.status = 'accepted' order by ii.decided_at nulls last limit 3) x) as accepted_ids,
         (select ii.status from idea_interests ii where ii.idea_id = i.id and ii.user_id = $1) as my_interest,
         i.created_at, i.updated_at
       from ideas i
@@ -2529,7 +2552,7 @@ export async function getIdeaDetail(
 }
 
 /**
- * Paginated, filtered member roster for `/app/members`.
+ * Paginated, filtered member roster for `/club/members`.
  * Composes all filters (q, rating tier title, skill, batch, type) with AND.
  */
 export async function listMembers(
@@ -2540,6 +2563,7 @@ export async function listMembers(
     rating?: string;
     skill?: string;
     batch?: number | string;
+    sort?: string;
     page?: number;
     pageSize?: number;
   } = {},
@@ -2547,6 +2571,10 @@ export async function listMembers(
   members: MemberSummary[];
   total: number;
   clubTotal: number;
+  /** Current members seen since midnight (club time zone). */
+  activeToday: number;
+  /** Matches per rank title for the other filters, so each rank chip shows its count. */
+  rankCounts: Record<string, number>;
   hasMore: boolean;
   skills: string[];
   batches: number[];
@@ -2567,22 +2595,11 @@ export async function listMembers(
 
   if (q) {
     where.push(
-      `(u.name ilike $${idx} or coalesce(nullif(u.cf_handle, ''), u.handle) ilike $${idx})`,
+      `(u.name ilike $${idx} or coalesce(nullif(u.cf_handle, ''), u.handle) ilike $${idx}
+        or exists (select 1 from unnest(u.skills) sk where sk ilike $${idx}))`,
     );
     params.push(`%${q}%`);
     idx++;
-  }
-
-  if (rating && rating.toLowerCase() !== 'all ratings') {
-    // Same rule as rankFor: the Codeforces rating, else the stored one; none (<= 0) is Unrated.
-    const r = `coalesce(nullif(u.cf_rating, 0), u.rating, 0)`;
-    const tier = RANKS.find((t) => t.title.toLowerCase() === rating.toLowerCase());
-    if (rating.toLowerCase() === UNRATED_RANK.title.toLowerCase()) where.push(`${r} <= 0`);
-    else if (tier) {
-      where.push(`${r} between greatest(1, $${idx}::int) and $${idx + 1}::int`);
-      params.push(tier.min, Number.isFinite(tier.max) ? tier.max : 2_000_000_000);
-      idx += 2;
-    }
   }
 
   if (skill && skill.toLowerCase() !== 'any skill') {
@@ -2597,12 +2614,41 @@ export async function listMembers(
     idx++;
   }
 
+  // Same rule as rankFor: the Codeforces rating, else the stored one; none (<= 0) is Unrated.
+  const r = `coalesce(nullif(u.cf_rating, 0), u.rating, 0)`;
+  const baseWhereSql = where.join(' and ');
+  const baseParams = [...params];
+  // RANKS bounds are constants, so they are inlined; -1 is Unrated, past the last tier is the last tier.
+  const tierCase = `case when ${r} <= 0 then -1 ${RANKS.map((t, i) => `when ${r} <= ${Number.isFinite(t.max) ? t.max : 2_000_000_000} then ${i}`).join(' ')} else ${RANKS.length - 1} end`;
+
+  if (rating && rating.toLowerCase() !== 'all ratings') {
+    const tier = RANKS.find((t) => t.title.toLowerCase() === rating.toLowerCase());
+    if (rating.toLowerCase() === UNRATED_RANK.title.toLowerCase()) where.push(`${r} <= 0`);
+    else if (tier) {
+      where.push(`${r} between greatest(1, $${idx}::int) and $${idx + 1}::int`);
+      params.push(tier.min, Number.isFinite(tier.max) ? tier.max : 2_000_000_000);
+      idx += 2;
+    }
+  }
+
+  const order =
+    input.sort === 'solved'
+      ? `greatest(u.problems_solved, u.solved) desc, u.name asc`
+      : input.sort === 'streak'
+        ? `greatest(u.current_streak, u.streak) desc, u.name asc`
+        : input.sort === 'name'
+          ? `u.name asc`
+          : `coalesce(u.cf_rating, u.rating) desc, greatest(u.problems_solved, u.solved) desc, u.name asc`;
+
   const whereSql = where.join(' and ');
-  const [countRes, metaRes, rowsRes] = await Promise.all([
+  const [countRes, metaRes, rowsRes, tierRes] = await Promise.all([
     db.query(`select count(*)::int as total from users u where ${whereSql}`, params),
     db.query(
       `select
          count(*)::int as club_total,
+         (select count(distinct s.user_id)::int from sessions s join users a on a.id = s.user_id
+           where not a.system and not a.suspended and a.role <> 'alumni'
+             and s.last_seen_at >= date_trunc('day', now() at time zone '${TZ}') at time zone '${TZ}') as active_today,
          coalesce((select json_agg(s order by s) from (select distinct unnest(skills) as s from users where not system and not suspended and role <> 'alumni') x), '[]'::json) as skills,
          coalesce((select json_agg(b order by b desc) from (select distinct batch as b from users where not system and not suspended and role <> 'alumni' and batch > 0) y), '[]'::json) as batches
        from users where not system and not suspended and role <> 'alumni'`,
@@ -2623,20 +2669,28 @@ export async function listMembers(
          ${face('u')} as avatar_url
        from users u
        where ${whereSql}
-       order by coalesce(u.cf_rating, u.rating) desc, greatest(u.problems_solved, u.solved) desc, u.name asc
+       order by ${order}
        limit $${idx} offset $${idx + 1}`,
       [...params, pageSize, page * pageSize],
+    ),
+    db.query(
+      `select ${tierCase} as tier, count(*)::int as n from users u where ${baseWhereSql} group by 1`,
+      baseParams,
     ),
   ]);
 
   const total = Number(countRes.rows[0]?.total ?? 0);
   const clubTotal = Number(metaRes.rows[0]?.club_total ?? 0);
+  const activeToday = Number(metaRes.rows[0]?.active_today ?? 0);
   const skills = (metaRes.rows[0]?.skills ?? []) as string[];
   const batches = (metaRes.rows[0]?.batches ?? []) as number[];
   const members = rowsRes.rows as MemberSummary[];
   const hasMore = page * pageSize + members.length < total;
+  const rankCounts: Record<string, number> = {};
+  for (const row of tierRes.rows as { tier: number; n: number }[])
+    rankCounts[row.tier < 0 ? UNRATED_RANK.title : RANKS[row.tier]!.title] = row.n;
 
-  return { members, total, clubTotal, hasMore, skills, batches };
+  return { members, total, clubTotal, activeToday, rankCounts, hasMore, skills, batches };
 }
 
 /**
@@ -3221,10 +3275,9 @@ export async function listInterviewRoadmaps(
          (select count(*)::int from interview_topics t where t.roadmap_id = r.id) as "topicCount",
          (select count(*)::int from interview_problems p
           join interview_topics t on t.id = p.topic_id where t.roadmap_id = r.id) as "totalCount",
-         (select count(*)::int from interview_user_progress up
-          join interview_problems p on p.id = up.problem_id
+         (select count(*)::int from interview_problems p
           join interview_topics t on t.id = p.topic_id
-          where t.roadmap_id = r.id and up.user_id = $1) as "solvedCount",
+          where t.roadmap_id = r.id and ${IP_SOLVED}) as "solvedCount",
          coalesce((select array_agg(t.name order by t.order_index)
            from interview_topics t where t.roadmap_id = r.id), '{}') as "topicNames"
        from interview_roadmaps r
@@ -3289,9 +3342,8 @@ export async function listInterviewTopics(
       `select t.id, t.name, t.description, t.link, t.created_by, t.order_index, t.created_at,
          t.roadmap_id, t.parent_id, t.x, t.y,
          (select count(*)::int from interview_problems p where p.topic_id = t.id) as "totalCount",
-         (select count(*)::int from interview_user_progress up
-          join interview_problems p on p.id = up.problem_id
-          where p.topic_id = t.id and up.user_id = $1) as "solvedCount",
+         (select count(*)::int from interview_problems p
+          where p.topic_id = t.id and ${IP_SOLVED}) as "solvedCount",
          coalesce((select array_agg(p.title order by p.id)
            from interview_problems p where p.topic_id = t.id), '{}') as "problemTitles"
        from interview_topics t
@@ -3321,9 +3373,8 @@ export async function getInterviewTopicDetail(
     await db.query(
       `select t.id, t.name, t.description, t.link, t.created_by, t.order_index, t.created_at,
          (select count(*)::int from interview_problems p where p.topic_id = t.id) as "totalCount",
-         (select count(*)::int from interview_user_progress up
-          join interview_problems p on p.id = up.problem_id
-          where p.topic_id = t.id and up.user_id = $1) as "solvedCount"
+         (select count(*)::int from interview_problems p
+          where p.topic_id = t.id and ${IP_SOLVED}) as "solvedCount"
        from interview_topics t
        where t.id = $2`,
       [viewerId, topicId],
@@ -3333,8 +3384,8 @@ export async function getInterviewTopicDetail(
 
   const [problemsRes, tipsRes] = await Promise.all([
     db.query(
-      `select p.id, p.topic_id, p.title, p.url, p.difficulty, p.meta, p.created_by, p.created_at,
-         exists (select 1 from interview_user_progress up where up.problem_id = p.id and up.user_id = $1) as solved
+      `select p.id, p.topic_id, p.title, p.url, p.difficulty, p.meta, p.created_by, p.created_at, p.cf_id,
+         ${IP_SOLVED} as solved, ${IP_SYNCED} as synced
        from interview_problems p
        where p.topic_id = $2
        order by p.id asc`,

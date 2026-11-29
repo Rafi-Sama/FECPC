@@ -44,6 +44,8 @@ export type S = {
   vjudge: string;
   /** Accepted problems on VJudge outside Codeforces, synced by the server. */
   vjSolved: number;
+  /** When the member last synced Codeforces/VJudge (ISO), or null. */
+  syncedAt: string | null;
   base: { solved: number; done: number };
   solved: string[];
   /** Ticked problems that Codeforces confirmed; only these earn solve XP. */
@@ -72,6 +74,7 @@ export type S = {
   feedUpvotes: number;
   ideasCount: number;
   acceptedInterests: number;
+  wikiMerged: number;
   /** Kudos received anywhere (profile, ideas, milestones); each is XP. */
   kudosReceived: number;
   /** Days checked in, ever (each is XP). */
@@ -202,7 +205,12 @@ export type InterviewProblem = {
   meta: Record<string, unknown>;
   created_by: string | null;
   created_at: string;
+  /** Ticked by hand, or accepted on Codeforces for a Codeforces link. */
   solved?: boolean;
+  /** Solved per the member's Codeforces sync: shown as such and cannot be unticked. */
+  synced?: boolean;
+  /** The Codeforces id (1352C) when the link is a Codeforces problem. */
+  cf_id?: string | null;
 };
 
 export type InterviewTip = {
@@ -378,6 +386,8 @@ export type IdeaSummary = {
   upvotes: number;
   interested_count: number;
   accepted_count: number;
+  /** Up to three accepted members (ids): who is "in" is public; who applied stays with the owner. */
+  accepted_ids?: string[];
   my_interest: 'pending' | 'accepted' | 'declined' | null;
   created_at: string;
   updated_at: string;
@@ -577,10 +587,24 @@ export type AppState = {
   fantasy: { week: string; next: string; teams: { by: string; week: string; picks: string }[] };
   /** Which roles each club post grants. Set by the Super Admin. */
   postRoles: Partial<Record<Post, Role[]>>;
+  /** Sheet suggestions: every pending one for reviewers, plus the member's own from the last 60 days. Newest first. */
+  sheetSuggestions: SheetSuggestion[];
+  /** Every wiki page, in the order they were first written. */
+  wiki: WikiPage[];
+  /** The member's own "Was this useful?" votes, by page id: 1 or -1. */
+  wikiVotes: Record<string, 1 | -1>;
+  /** Wiki edit suggestions: every pending one for `wiki.edit` holders, plus the member's own from the last 60 days. Newest first. */
+  wikiSuggestions: WikiSuggestion[];
   /** Popular courses, newest first. */
   courses: Course[];
   /** Today's daily quiz (Asia/Dhaka date). `answer` is sent only once the member has picked. */
   quiz: QuizToday[];
+  /** Days (Asia/Dhaka, YYYY-MM-DD) in the last 60 on which the member answered the quiz. */
+  quizDays: string[];
+  /** Today's players, most right answers first. */
+  quizBoard: { id: string; right: number }[];
+  /** Members looking for a mock-interview partner (their `mock` switch is on). */
+  mockers: string[];
   /** The whole question bank with answers, newest first. Only for holders of `learning.curate`. */
   quizBank: QuizQuestion[] | null;
 };
@@ -592,6 +616,8 @@ export type Course = {
   weeks: number;
   description: string;
   url: string;
+  /** When it was added (ISO). */
+  at?: string;
 };
 export type QuizToday = {
   id: string;
@@ -599,12 +625,17 @@ export type QuizToday = {
   options: string[];
   picked: number | null;
   answer: number | null;
+  /** After the member answered: the explanation (may be empty) and the share of today's players who got it right. */
+  why?: string | null;
+  clubRight?: number | null;
 };
 export type QuizQuestion = {
   id: string;
   question: string;
   options: string[];
   answer: number;
+  /** Shown after answering; may be empty. */
+  why?: string;
   /** One of today's five. */
   today: boolean;
 };
@@ -615,6 +646,46 @@ export type SheetProblem = {
   rating: number | null;
   tags: string[];
   club: number;
+  /** Up to three members Codeforces says solved it (ids). */
+  solvers?: string[];
+};
+/** A member's proposed curated sheet. Reviewers (full `sheet.curate`) see every pending one; members see their own. */
+export type SheetSuggestion = {
+  id: number;
+  title: string;
+  why: string;
+  problems: Omit<SheetProblem, 'club'>[];
+  by: string;
+  mine: boolean;
+  status: 'pending' | 'published' | 'declined';
+  at: string;
+  decidedAt: string | null;
+};
+export type WikiPage = {
+  id: string;
+  title: string;
+  cat: 'Contests' | 'Practice' | 'Setup' | 'Club';
+  body: string[];
+  rev: number;
+  /** Who saved the latest revision, by name; null for the first pages. */
+  by: string | null;
+  at: string;
+  /** Pages the editor linked as related, by id. */
+  related: string[];
+  /** Members who found it useful. */
+  up: number;
+};
+export type WikiSuggestion = {
+  id: number;
+  page: string;
+  title: string;
+  kind: 'Fix' | 'Add' | 'Out of date';
+  body: string;
+  by: string;
+  mine: boolean;
+  status: 'pending' | 'merged' | 'declined';
+  at: string;
+  decidedAt: string | null;
 };
 export type Sheet = {
   id: number;
@@ -625,6 +696,8 @@ export type Sheet = {
   by: string | null;
   at: string;
   problems: SheetProblem[];
+  /** Weekly sheet only: problems solved per member, most first (members with none are left out). */
+  board?: { id: string; n: number }[];
 };
 
 /** One member's rounds for the contests page (`members` query `clubRounds`). */

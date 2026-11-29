@@ -91,7 +91,7 @@ const MINE = `
 select u.email, u.progress, to_char(u.created_at at time zone '${TZ}', 'YYYY-MM-DD') as joined, to_char(u.post_since, 'YYYY-MM-DD') as post_since,
   (select coalesce(json_agg(json_build_object('id', e.id, 'title', e.title, 'fee', e.fee, 'date', to_char(e.starts_at at time zone '${TZ}', 'YYYY-MM-DD')) order by e.starts_at), '[]')
     from event_entries x join club_events e on e.id = x.event_id where x.user_id = $1 and x.role_id is null and x.status = 'approved' and e.fee > 0) as fee_events,
-  u.vjudge_handle, u.vj_solved, nullif(coalesce(nullif(u.cf_handle, ''), u.handle), '') as cf_handle,
+  u.vjudge_handle, u.vj_solved, u.judge_synced_at, nullif(coalesce(nullif(u.cf_handle, ''), u.handle), '') as cf_handle,
   (select coalesce(json_object_agg(post, roles), '{}') from post_roles) as post_roles, (select ${ROSTER} from users m where m.id = u.id) as me,
   (select coalesce(json_agg(distinct event_id), '[]') from event_entries where user_id = $1 and role_id is null and status = 'approved') as reg,
   (select coalesce(json_agg(key), '[]') from attendance where user_id = $1) as present,
@@ -105,6 +105,8 @@ select u.email, u.progress, to_char(u.created_at at time zone '${TZ}', 'YYYY-MM-
   (select count(*)::int from feed_posts where user_id = $1) as feed_posts,
   (select coalesce(sum(least(daily, xp_rate('feedUpvoteDailyCap', ${XP_DEFAULTS.feedUpvoteDailyCap}))), 0)::int from (select date_trunc('day', v.created_at at time zone '${TZ}') d, count(*) daily from feed_votes v join feed_posts fp on fp.id = v.post_id where fp.user_id = $1 and v.user_id <> $1 and v.value = 1 group by 1) x) as feed_upvotes,
   (select count(*)::int from ideas where user_id = $1) as ideas_count,
+  (select count(*)::int from wiki_suggestions where by = $1 and status = 'merged') as wiki_merged,
+  (select coalesce(json_object_agg(page, value), '{}') from wiki_votes where user_id = $1) as wiki_votes,
   ((select count(*) from reactions where user_id = $1) + (select count(*) from milestone_kudos where user_id = $1))::int as kudos_given,
   u.solved as j_solved, u.vj_solved as j_vj, u.streak as j_streak, u.helper as j_helper,
   (select points from xp_snapshot where user_id = $1) as xp_snap,
@@ -134,6 +136,10 @@ select u.email, u.progress, to_char(u.created_at at time zone '${TZ}', 'YYYY-MM-
       'at', r.created_at, 'decidedAt', r.decided_at, 'decidedBy', d.name) order by r.id desc), '[]')
      from (select * from profile_requests where user_id = $1 order by id desc limit 20) r
      left join users d on d.id = r.decided_by) as profile_history,
+  (select json_build_object('n', count(*)::int, 'at', max(created_at)) from finance_messages
+     where member = $1 and from_user is distinct from $1 and read_at is null) as fmsg_replies,
+  (select json_build_object('n', count(*)::int, 'at', max(created_at)) from finance_messages
+     where from_user = member and read_at is null) as fmsg_waiting,
   (select coalesce(json_agg(json_build_object('id', p.from_user || ':' || p.kind || ':' || p.ref, 'kind', p.kind, 'from', f.name, 'at', p.at) order by p.at desc), '[]') from pings p join users f on f.id = p.from_user where p.to_user = $1 and p.kind = 'invite' and p.ref like 'team:%') as team_invites,
   (select coalesce(json_agg(json_build_object('ideaId', ii.idea_id, 'userId', ii.user_id, 'from', w.name, 'title', i.title, 'at', ii.created_at) order by ii.created_at desc), '[]')
      from idea_interests ii join ideas i on i.id = ii.idea_id join users w on w.id = ii.user_id where i.user_id = $1 and ii.status = 'pending') as incoming_interests,
@@ -150,10 +156,15 @@ select u.email, u.progress, to_char(u.created_at at time zone '${TZ}', 'YYYY-MM-
       'earlier', (select count(*)::int from ${SOLVER} and (s.at < ch.at or s.at is null))) order by ch.at desc), '[]')
      from (select * from challenges where at > now() - interval '30 days' order by at desc limit 30) ch) as challenges,
   (select coalesce(json_agg(json_build_object('id', q.id, 'question', q.question, 'options', q.options,
-      'picked', a.selected_index, 'answer', case when a.member_id is not null then q.correct_index end) order by d.position), '[]')
+      'picked', a.selected_index, 'answer', case when a.member_id is not null then q.correct_index end,
+      'why', case when a.member_id is not null then q.explanation end,
+      'clubRight', case when a.member_id is not null then (select round(100.0 * count(*) filter (where x.is_correct) / nullif(count(*), 0))::int
+        from learning_quiz_answers x where x.quiz_date = d.quiz_date and x.question_id = q.id) end) order by d.position), '[]')
      from learning_quiz_daily_picks d join learning_quiz_questions q on q.id = d.question_id
      left join learning_quiz_answers a on a.member_id = $1 and a.quiz_date = d.quiz_date and a.question_id = q.id
-     where d.quiz_date = (now() at time zone '${TZ}')::date) as quiz
+     where d.quiz_date = (now() at time zone '${TZ}')::date) as quiz,
+  (select coalesce(json_agg(distinct x.quiz_date::text), '[]') from learning_quiz_answers x
+     where x.member_id = $1 and x.quiz_date > (now() at time zone '${TZ}')::date - 60) as quiz_days
 from users u where u.id = $1 and not u.suspended`;
 // The club-wide part of the state: the same for every member, so it is computed once and kept briefly.
 const SHARED = `
@@ -184,7 +195,12 @@ select
      from (select date_trunc('week', now() at time zone '${TZ}')::date as w) wk) as fantasy,
   (select coalesce(json_agg(json_build_object('id', sh.id, 'kind', sh.kind, 'title', sh.title, 'note', sh.note, 'week', sh.week, 'by', w.name, 'at', sh.at,
       'problems', (select coalesce(json_agg(pr || jsonb_build_object('club', (select count(*)::int from cf_solves cs join users cu on cu.id = cs.user_id
-          where cs.problem = pr->>'id' and not cu.system and not cu.suspended)) order by o), '[]') from jsonb_array_elements(sh.problems) with ordinality x(pr, o)))
+          where cs.problem = pr->>'id' and not cu.system and not cu.suspended),
+        'solvers', (select coalesce(json_agg(v.user_id), '[]') from (select cs.user_id from cf_solves cs join users cu on cu.id = cs.user_id
+          where cs.problem = pr->>'id' and not cu.system and not cu.suspended order by cu.name limit 3) v)) order by o), '[]') from jsonb_array_elements(sh.problems) with ordinality x(pr, o)),
+      'board', case when sh.kind = 'weekly' then (select coalesce(json_agg(json_build_object('id', b.user_id, 'n', b.n) order by b.n desc, b.user_id), '[]')
+        from (select cs.user_id, count(*)::int n from cf_solves cs join users cu on cu.id = cs.user_id
+          where cs.problem in (select jsonb_array_elements(sh.problems)->>'id') and not cu.system and not cu.suspended group by cs.user_id) b) else '[]'::json end)
       order by sh.kind = 'weekly' desc, sh.at desc), '[]')
      from sheets sh left join users w on w.id = sh.by
      where sh.kind = 'custom' or sh.week = (select max(week) from sheets)) as sheets,
@@ -200,11 +216,33 @@ select
       'opts', p.options, 'by', w.name, 'at', p.created_at) order by p.id desc), '[]')
      from (select * from club_polls order by id desc limit 50) p join users w on w.id = p.user_id) as polls,
   (select coalesce(json_object_agg(key, value), '{}') from club) as club,
+  (select coalesce(json_agg(json_build_object('id', w.id, 'title', w.title, 'cat', w.cat, 'body', w.body, 'rev', w.rev,
+      'by', u.name, 'at', w.at, 'related', w.related,
+      'up', (select count(*)::int from wiki_votes v where v.page = w.id and v.value = 1)) order by w.cat, w.title), '[]')
+     from wiki_pages w left join users u on u.id = w.by) as wiki,
   (select coalesce(json_agg(json_build_object('id', c.id, 'title', c.title, 'instructor', c.instructor, 'weeks', c.duration_weeks,
-      'description', c.description, 'url', c.url) order by c.created_at desc), '[]') from learning_courses c) as courses`;
+      'description', c.description, 'url', c.url, 'at', c.created_at) order by c.created_at desc), '[]') from learning_courses c) as courses,
+  (select coalesce(json_agg(json_build_object('id', b.member_id, 'right', b.r) order by b.r desc, b.t), '[]')
+     from (select x.member_id, count(*) filter (where x.is_correct)::int r, max(x.answered_at) t from learning_quiz_answers x
+       join users u on u.id = x.member_id and not u.system and not u.suspended
+       where x.quiz_date = (now() at time zone '${TZ}')::date group by x.member_id) b) as quiz_board,
+  (select coalesce(json_agg(u.id order by u.name), '[]') from users u
+     where u.progress->'flags'->>'mock' = 'true' and not u.system and not u.suspended) as mockers`;
+// $1 the member, $2 whether they review: their own last 60 days, plus every pending one for a reviewer.
+const SUGGESTIONS = `
+select coalesce(json_agg(json_build_object('id', g.id, 'title', g.title, 'why', g.why, 'problems', g.problems, 'by', w.name,
+    'mine', g.by = $1, 'status', g.status, 'at', g.at, 'decidedAt', g.decided_at) order by g.at desc), '[]') as list
+from sheet_suggestions g join users w on w.id = g.by
+where (g.by = $1 and g.at > now() - interval '60 days') or ($2 and g.status = 'pending')`;
+// Same shape for the wiki: $1 the member, $2 whether they review (full `wiki.edit`).
+const WIKI_SUGGESTIONS = `
+select coalesce(json_agg(json_build_object('id', g.id, 'page', g.page, 'title', p.title, 'kind', g.kind, 'body', g.body,
+    'by', w.name, 'mine', g.by = $1, 'status', g.status, 'at', g.at, 'decidedAt', g.decided_at) order by g.at desc), '[]') as list
+from wiki_suggestions g join users w on w.id = g.by join wiki_pages p on p.id = g.page
+where (g.by = $1 and g.at > now() - interval '60 days') or ($2 and g.status = 'pending')`;
 const QUIZ_BANK = `
 select coalesce(json_agg(json_build_object('id', q.id, 'question', q.question, 'options', q.options, 'answer', q.correct_index,
-    'today', exists (select 1 from learning_quiz_daily_picks d where d.question_id = q.id and d.quiz_date = (now() at time zone '${TZ}')::date))
+    'why', q.explanation, 'today', exists (select 1 from learning_quiz_daily_picks d where d.question_id = q.id and d.quiz_date = (now() at time zone '${TZ}')::date))
   order by q.created_at desc), '[]') as bank
 from learning_quiz_questions q`;
 // The day's five, least recently used first. One statement: when two loads race, the loser's rows all collide
@@ -386,6 +424,18 @@ export async function loadState(
     suggest: admin,
     feedback: !!can(roles, 'event.publish'),
   };
+  const reviews = !raw.system && !!canFully(roles, 'sheet.curate');
+  const sheetSuggestions: AppState['sheetSuggestions'] = (
+    await db.query(SUGGESTIONS, [userId, reviews])
+  ).rows[0].list;
+  const wikiReviews = !raw.system && !!canFully(roles, 'wiki.edit');
+  const wikiSuggestions: AppState['wikiSuggestions'] = (
+    await db.query(WIKI_SUGGESTIONS, [userId, wikiReviews])
+  ).rows[0].list;
+  // Moderators (feed.moderate): how many feed posts wait on a decision.
+  const reported: number = can(roles, 'feed.moderate')
+    ? (await db.query(`select count(distinct post_id)::int n from feed_reports`)).rows[0].n
+    : 0;
   const off = Object.values(caps).some(Boolean)
     ? (await db.query(OFFICE, [...Object.values(caps), userId])).rows[0]
     : {};
@@ -416,6 +466,7 @@ export async function loadState(
     handle: row.cf_handle ?? '', // the account's column is the one copy officers and the member both write
     vjudge: row.vjudge_handle ?? '',
     vjSolved: row.vj_solved ?? 0,
+    syncedAt: row.judge_synced_at ?? null,
     base: p.base,
     solved: p.solved,
     verified: row.verified,
@@ -441,6 +492,7 @@ export async function loadState(
     feedUpvotes: row.feed_upvotes ?? 0,
     ideasCount: row.ideas_count ?? 0,
     acceptedInterests: row.accepted_interests ?? 0,
+    wikiMerged: row.wiki_merged ?? 0,
     kudosReceived: row.kudos_received ?? 0,
     checkins: p.days,
     kudosGiven: row.kudos_given ?? 0,
@@ -530,7 +582,7 @@ export async function loadState(
         id: `n:due:${inv.id}`,
         cat: 'Finance',
         text: `${inv.label}: ৳${inv.amount} is due on ${inv.due}`,
-        href: '/app/finance',
+        href: '/club/finance',
         // Overdue (or due within three days) is urgent; otherwise it just waits on the member.
         tone: Date.parse(inv.due) - Date.now() < 3 * 864e5 ? 'urgent' : 'action',
       });
@@ -539,7 +591,7 @@ export async function loadState(
         id: `n:rej:${pay.id}`,
         cat: 'Finance',
         text: `Your payment for "${inv.label}" was rejected${pay.note ? `: ${pay.note}` : ''}. Submit it again.`,
-        href: '/app/finance',
+        href: '/club/finance',
         at: pay.decided_at ?? pay.at,
         tone: 'urgent',
       });
@@ -548,7 +600,7 @@ export async function loadState(
         id: `n:paid:${pay.id}`,
         cat: 'Finance',
         text: `Your payment for "${inv.label}" was verified.`,
-        href: '/app/finance',
+        href: '/club/finance',
         at: pay.decided_at ?? pay.at,
         tone: 'good',
       });
@@ -558,9 +610,33 @@ export async function loadState(
       id: n.id,
       cat: 'Announcement',
       text: `${n.by}: ${n.title}`,
-      href: `/app/community?tab=announcements&open=${encodeURIComponent(n.id)}`,
+      href: `/club/community/announcements?open=${encodeURIComponent(n.id)}`,
       at: n.at,
       tone: n.requires_ack ? 'action' : 'info',
+    });
+  // Messages to the treasurer: the member hears about replies; whoever verifies payments, about questions waiting.
+  const replies = row.fmsg_replies as { n: number; at: string | null };
+  if (replies.n)
+    inbox.push({
+      id: `n:fmsg:${replies.at}`,
+      cat: 'Finance',
+      text:
+        replies.n > 1
+          ? `The treasurer sent you ${replies.n} replies`
+          : 'The treasurer replied to your message',
+      href: '/club/finance#chat',
+      at: replies.at,
+      tone: 'action',
+    });
+  const asked = row.fmsg_waiting as { n: number; at: string | null };
+  if (asked.n && canFully(roles, 'payments.verify'))
+    inbox.push({
+      id: `n:fmsgw:${asked.at}`,
+      cat: 'Finance',
+      text: `${asked.n} message${asked.n > 1 ? 's' : ''} from members waiting for a reply`,
+      href: '/club/finance/messages',
+      at: asked.at,
+      tone: 'action',
     });
   for (const g of row.team_invites as { id: string; from: string; at: string }[])
     inbox.push({
@@ -568,7 +644,7 @@ export async function loadState(
       cat: 'Social',
       text: `${g.from} invited you to their ICPC team`,
       actions: [{ label: 'Join team', type: 'teamJoin', args: { from: g.id.split(':')[0] } }],
-      href: '/app/teams',
+      href: '/train/icpc-teams',
       at: g.at,
       tone: 'action',
     });
@@ -583,7 +659,7 @@ export async function loadState(
       id: `n:int:${ii.ideaId}:${ii.userId}`,
       cat: 'Community',
       text: `${ii.from} is interested in "${ii.title}"`,
-      href: '/app/community?tab=ideas',
+      href: '/club/community/ideas',
       at: ii.at,
       tone: 'action',
       actions: (['accepted', 'declined'] as const).map((decision) => ({
@@ -602,7 +678,7 @@ export async function loadState(
       id: `n:intd:${di.ideaId}:${di.status}`,
       cat: 'Community',
       text: `Your interest in "${di.title}" was ${di.status}`,
-      href: '/app/community?tab=ideas',
+      href: '/club/community/ideas',
       at: di.at,
       tone: di.status === 'accepted' ? 'good' : 'info',
     });
@@ -621,7 +697,7 @@ export async function loadState(
         giverName: mk.from,
         milestoneTitle: formatMilestoneTitle(mk.type, mk.toValue),
       }),
-      href: '/app/community?tab=feed',
+      href: '/club/community',
       at: mk.at,
       tone: 'good',
     });
@@ -638,10 +714,64 @@ export async function loadState(
       id: `n:evdec:${d.id}`,
       cat: 'Events',
       text: `Your ${d.role ? `application for ${d.role} at` : 'registration for'} "${d.title}" was declined${d.reason ? `: ${d.reason}` : '.'}`,
-      href: `/app/events/${d.eventId}`,
+      href: `/club/events/${d.eventId}`,
       at: d.at,
       tone: 'urgent',
     });
+  if (reported)
+    inbox.push({
+      id: `n:reports:${reported}`,
+      cat: 'Community',
+      text: `${reported} reported post${reported > 1 ? 's' : ''} to review`,
+      href: '/club/community',
+      tone: 'action',
+    });
+  const toReview = sheetSuggestions.filter((g) => g.status === 'pending' && reviews);
+  if (toReview.length)
+    inbox.push({
+      id: `n:sugg:${toReview[0]!.id}`,
+      cat: 'Sheets',
+      text: `${toReview.length} sheet suggestion${toReview.length > 1 ? 's' : ''} to review`,
+      href: '/train/sheets/curated',
+      at: toReview.at(-1)!.at,
+      tone: 'action',
+    });
+  for (const g of sheetSuggestions)
+    if (g.mine && g.decidedAt && Date.now() - Date.parse(g.decidedAt) < 14 * 864e5)
+      inbox.push({
+        id: `n:sugg-done:${g.id}`,
+        cat: 'Sheets',
+        text:
+          g.status === 'published'
+            ? `Your sheet “${g.title}” was published.`
+            : `Your sheet suggestion “${g.title}” was declined.`,
+        href: '/train/sheets/curated',
+        at: g.decidedAt,
+        tone: g.status === 'published' ? 'good' : 'info',
+      });
+  const wikiToReview = wikiSuggestions.filter((g) => g.status === 'pending' && wikiReviews);
+  if (wikiToReview.length)
+    inbox.push({
+      id: `n:wsugg:${wikiToReview[0]!.id}`,
+      cat: 'Wiki',
+      text: `${wikiToReview.length} wiki suggestion${wikiToReview.length > 1 ? 's' : ''} to review`,
+      href: '/club/wiki',
+      at: wikiToReview.at(-1)!.at,
+      tone: 'action',
+    });
+  for (const g of wikiSuggestions)
+    if (g.mine && g.decidedAt && Date.now() - Date.parse(g.decidedAt) < 14 * 864e5)
+      inbox.push({
+        id: `n:wsugg-done:${g.id}`,
+        cat: 'Wiki',
+        text:
+          g.status === 'merged'
+            ? `Your suggestion on “${g.title}” was merged. Points added.`
+            : `Your suggestion on “${g.title}” was declined.`,
+        href: '/club/wiki',
+        at: g.decidedAt,
+        tone: g.status === 'merged' ? 'good' : 'info',
+      });
   const pr = row.profile_request as ProfileRequest | null;
   if (pr && pr.status !== 'pending')
     inbox.push({
@@ -651,7 +781,7 @@ export async function loadState(
         pr.status === 'approved'
           ? 'Your profile change was approved.'
           : `Your profile change was rejected: ${pr.reason}`,
-      href: '/app/profile',
+      href: '/profile',
       at: pr.at,
       tone: pr.status === 'approved' ? 'good' : 'urgent',
     });
@@ -660,7 +790,7 @@ export async function loadState(
       id: `n:preqs:${office.profileRequests[0]!.id}`,
       cat: 'Admin',
       text: `${office.profileRequests.length} profile change request${office.profileRequests.length > 1 ? 's' : ''} to review`,
-      href: '/app/admin',
+      href: '/run/admin',
       at: office.profileRequests.at(-1)?.at ?? null,
       tone: 'action',
     });
@@ -670,7 +800,7 @@ export async function loadState(
       id: `n:queue:${waiting[0].id}`,
       cat: 'Finance',
       text: `${waiting.length} payment${waiting.length > 1 ? 's are' : ' is'} waiting for verification`,
-      href: '/app/finance',
+      href: '/club/finance',
       at: waiting.at(-1)?.at ?? null,
       tone: 'action',
     });
@@ -686,7 +816,7 @@ export async function loadState(
       id: `n:exp:${mineToDecide[0]!.id}`,
       cat: 'Finance',
       text: `${mineToDecide.length} expense request${mineToDecide.length > 1 ? 's need' : ' needs'} a decision`,
-      href: '/app/finance',
+      href: '/club/finance',
       tone: 'action',
     });
   const applied = (off.apps ?? []).filter((a: { status: string }) => a.status === 'pending');
@@ -695,7 +825,7 @@ export async function loadState(
       id: `n:app:${applied[0].id}`,
       cat: 'Admin',
       text: `${applied.length} application${applied.length > 1 ? 's' : ''} to review`,
-      href: '/app/admin',
+      href: '/run/admin',
       at: applied[0].at ?? null,
       tone: 'action',
     });
@@ -715,7 +845,7 @@ export async function loadState(
         open.length > 1
           ? `${open.length} open challenges in the Arena`
           : `New challenge: ${open[0]!.name}`,
-      href: '/app/arena',
+      href: '/play/arena',
       at: open[0]!.at,
       tone: 'info',
     });
@@ -773,11 +903,18 @@ export async function loadState(
     profileRequest: (row.profile_request as ProfileRequest | null) ?? null,
     profileHistory: row.profile_history ?? [],
     sheets: row.sheets,
+    sheetSuggestions,
+    wiki: row.wiki,
+    wikiVotes: row.wiki_votes,
+    wikiSuggestions,
     fantasy: row.fantasy,
     challenges: row.challenges,
     postRoles,
     courses: row.courses,
     quiz: row.quiz,
+    quizDays: row.quiz_days,
+    quizBoard: row.quiz_board,
+    mockers: row.mockers,
     quizBank: canFully(roles, 'learning.curate') ? (await db.query(QUIZ_BANK)).rows[0].bank : null,
   };
 }

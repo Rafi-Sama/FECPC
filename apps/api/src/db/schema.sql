@@ -1021,7 +1021,7 @@ CREATE TABLE IF NOT EXISTS documents (
   created_by text REFERENCES users ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
--- 23. Courses and the daily quiz (/app/courses, /app/quiz). Staff with `learning.curate` keep both; five
+-- 23. Courses and the daily quiz (/train/learn/courses, /train/learn/quiz). Staff with `learning.curate` keep both; five
 -- questions a day (Asia/Dhaka date) are picked on the first state load of the day and stay fixed for that day.
 CREATE TABLE IF NOT EXISTS learning_courses (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1154,3 +1154,86 @@ create table if not exists xp_history (
   at timestamptz not null default now()
 );
 create index if not exists xp_history_user on xp_history (user_id, id desc);
+
+-- Sheet suggestions: any member proposes a curated sheet (Codeforces links resolved to problems on send); a holder of
+-- full `sheet.curate` (CP Head, President) publishes it as a curated sheet credited to the suggester, or declines it.
+create table if not exists sheet_suggestions (
+  id serial primary key,
+  by text not null references users on delete cascade,
+  title text not null,
+  why text not null default '',
+  problems jsonb not null default '[]',
+  status text not null default 'pending' check (status in ('pending', 'published', 'declined')),
+  sheet_id int references sheets on delete set null,
+  decided_by text references users on delete set null,
+  at timestamptz not null default now(),
+  decided_at timestamptz
+);
+create index if not exists sheet_suggestions_pending on sheet_suggestions (at) where status = 'pending';
+create index if not exists sheet_suggestions_by on sheet_suggestions (by, at desc);
+
+-- An optional explanation shown with a daily-quiz question once a member has answered it.
+alter table learning_quiz_questions add column if not exists explanation text not null default ''
+  check (char_length(explanation) <= 300);
+
+-- A roadmap problem's Codeforces id (1352C, 1772F1) when its link is a Codeforces problemset or contest problem; null
+-- otherwise. Such a problem also counts as solved when the member's Codeforces sync (cf_solves) has it.
+alter table interview_problems add column if not exists cf_id text generated always as (
+  (regexp_match(url, 'codeforces\.com/(?:problemset/problem|contest)/(\d{1,5})/(?:problem/)?([A-Za-z]\d?)', 'i'))[1]
+  || upper((regexp_match(url, 'codeforces\.com/(?:problemset/problem|contest)/(\d{1,5})/(?:problem/)?([A-Za-z]\d?)', 'i'))[2])
+) stored;
+
+-- Wiki pages live here so the Secretary and President (`wiki.edit`) can change them; `rev` counts saves. Reading a
+-- page is the `wiki:<id>` entry in a member's `done` list (XP, once). The first pages are inserted once.
+create table if not exists wiki_pages (
+  id text primary key check (id ~ '^[a-z0-9-]{2,40}$'),
+  title text not null check (char_length(title) between 2 and 80),
+  cat text not null default 'Club' check (cat in ('Contests', 'Practice', 'Setup', 'Club')),
+  body jsonb not null default '[]',
+  rev int not null default 1,
+  by text references users on delete set null,
+  at timestamptz not null default now()
+);
+insert into wiki_pages (id, title, cat, body, rev) values
+  ('icpc', 'ICPC: rules and registration', 'Contests', '["Teams of three share one computer for five hours and solve 10 to 13 problems.", "Ranking is by problems solved, then by penalty time: minutes to each accepted solution plus 20 for every rejected attempt on it.", "You may bring a printed team notebook of up to 25 pages. No internet, no phones.", "Each student can compete in at most five regionals and two world finals."]', 7),
+  ('setup', 'Setting up your editor and judge', 'Setup', '["Install g++ 13 or newer and compile with: g++ -std=c++20 -O2 -Wall a.cpp", "Create a Codeforces account, then link the handle on your profile so solves sync.", "Use a template with fast I/O: ios::sync_with_stdio(false); cin.tie(nullptr);", "Test with the sample input from a file: ./a.out < in.txt"]', 4),
+  ('upsolve', 'How to upsolve properly', 'Practice', '["Within 48 hours of a contest, attempt every problem you did not solve for 30 more minutes.", "Read hint 1, try again. Read hint 2, try again. Only then read the editorial.", "Write the solution yourself without looking, and get it accepted.", "Add one line to your notes: the idea you were missing."]', 3)
+on conflict (id) do nothing;
+
+-- Any member suggests an edit to a wiki page; a `wiki.edit` holder gives points (merged, XP for the suggester) or
+-- declines it. The reviewer makes the change to the page itself.
+create table if not exists wiki_suggestions (
+  id serial primary key,
+  page text not null references wiki_pages on delete cascade,
+  by text not null references users on delete cascade,
+  kind text not null check (kind in ('Fix', 'Add', 'Out of date')),
+  body text not null check (char_length(body) between 5 and 1000),
+  status text not null default 'pending' check (status in ('pending', 'merged', 'declined')),
+  decided_by text references users on delete set null,
+  at timestamptz not null default now(),
+  decided_at timestamptz
+);
+create index if not exists wiki_suggestions_pending on wiki_suggestions (at) where status = 'pending';
+create index if not exists wiki_suggestions_by on wiki_suggestions (by, at desc);
+
+-- Wiki: pages an editor links from a page ("Related"), and each member's "Was this useful?" vote (+1 or -1).
+alter table wiki_pages add column if not exists related text[] not null default '{}';
+create table if not exists wiki_votes (
+  page text not null references wiki_pages on delete cascade,
+  user_id text not null references users on delete cascade,
+  value smallint not null check (value in (-1, 1)),
+  primary key (page, user_id)
+);
+
+-- Finance → a member's questions to the treasurer: one thread per member. `from_user` is the member or the officer
+-- who replied; `read_at` is when the other side read it.
+create table if not exists finance_messages (
+  id bigint generated always as identity primary key,
+  member text not null references users on delete cascade,
+  from_user text references users on delete set null,
+  body text not null check (length(body) between 1 and 1000),
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index if not exists finance_messages_member on finance_messages (member, id);
+create index if not exists finance_messages_unread on finance_messages (member) where read_at is null;

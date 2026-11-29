@@ -58,7 +58,7 @@ export function TierAvatar({
   const tier = solvedTier(solved);
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-[50%] p-0.5 [border:2px_solid_var(--tier-c,var(--line2))] flex-none overflow-hidden [&_img]:rounded-[50%] [&_img]:block [&_svg]:rounded-[50%] [&_svg]:block [.card-author_&]:shrink-0 [.card-author_&]:rounded-[50%] [.card-author_&]:[border:var(--ann-border-thin)] ${tier.className}`}
+      className={`inline-flex items-center justify-center rounded-[50%] p-0.5 [border:2px_solid_var(--tier-c,var(--line2))] flex-none overflow-hidden [&_img]:rounded-[50%] [&_img]:block [&_img]:max-w-none [&_svg]:rounded-[50%] [&_svg]:block [&_svg]:max-w-none [.card-author_&]:shrink-0 [.card-author_&]:rounded-[50%] [.card-author_&]:[border:var(--ann-border-thin)] ${tier.className}`}
       title={`${tier.label} · ${solved} solved`}
     >
       {avatarUrl ? (

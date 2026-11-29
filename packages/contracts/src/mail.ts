@@ -50,7 +50,7 @@ export const MAIL_SAMPLE: Record<MailKind, Record<string, string>> = {
     date: 'Sat 6 Dec, 10:00',
     venue: 'CSE Lab 2',
     role: '',
-    link: 'https://example.com/app/events/sample',
+    link: 'https://example.com/club/events/sample',
     club: MAIL_CLUB,
   },
 };

@@ -12,8 +12,8 @@ export default async function Login({
 }) {
   const { invite, error } = await searchParams;
   // A stale cookie is not a session: redirecting on cookie presence alone loops
-  // between /login and /app, since /app sends unauthenticated visitors back here.
-  if (!invite && (await serverState())) redirect('/app');
+  // between /login and /today, since the member area sends unauthenticated visitors back here.
+  if (!invite && (await serverState())) redirect('/today');
   return (
     <main id="main" className="t-b" data-t="b">
       <section className="section page-head">

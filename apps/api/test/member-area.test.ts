@@ -26,6 +26,7 @@ import {
   spreadAuthors,
 } from '../src/modules/member-area/actions.ts';
 import { xpHistory } from '../src/modules/member-area/state.ts';
+import { members as membersQuery } from '../src/modules/member-area/queries.ts';
 import { getTeam, lineDiff } from '../src/modules/member-area/teams.ts';
 import { auditQuery } from '../src/modules/member-area/actions.ts';
 import { eventsQuery, verifyCertificate } from '../src/modules/member-area/events.ts';
@@ -271,6 +272,9 @@ test('progress: only real items are accepted; XP follows', async () => {
   await act('shuvo', { type: 'checkin' });
   await act('shuvo', { type: 'toggle', list: 'done', id: 'wiki:icpc' });
   await refused(403, act('shuvo', { type: 'toggle', list: 'done', id: 'wiki:nope' }));
+  // Reaching the end and pressing the button both send this; the second changes nothing, and unmarking is refused.
+  await act('shuvo', { type: 'toggle', list: 'done', id: 'wiki:icpc', on: true });
+  await refused(403, act('shuvo', { type: 'toggle', list: 'done', id: 'wiki:icpc' }));
   await refused(400, act('shuvo', { type: 'toggle', list: 'lessons', id: 'dp:0' }));
   const s = (await st('shuvo')).s;
   assert.ok(s.solved.includes('282A') && s.checkin);
@@ -278,6 +282,60 @@ test('progress: only real items are accepted; XP follows', async () => {
   assert.equal(earned(s) - x0, XP.checkin + XP.resource);
   await act('shuvo', { type: 'toggle', list: 'solved', id: '282A' });
   assert.equal((await st('shuvo')).s.solved.includes('282A'), false);
+});
+test('wiki: the Secretary or President edits pages and gives points for suggestions', async () => {
+  const page = { title: 'Lab rules', cat: 'Club', body: 'Log out.\n\nClean up.' };
+  await refused(403, act('shuvo', { type: 'wikiSave', ...page }));
+  await act('sadia', { type: 'wikiSave', ...page }); // secretary
+  await refused(409, act('tanvir', { type: 'wikiSave', ...page }));
+  await act('tanvir', { type: 'wikiSave', ...page, id: 'lab-rules', body: 'Log out.' }); // president
+  await act('tanvir', {
+    type: 'wikiSave',
+    ...page,
+    id: 'lab-rules',
+    body: 'Log out.',
+    related: ['icpc', 'nope'],
+  });
+  const w = (await st('shuvo')).wiki.find((x) => x.id === 'lab-rules')!;
+  assert.deepEqual([w.rev, w.body, w.related], [3, ['Log out.'], ['icpc']]);
+  // A vote can change or be taken back; one per member.
+  await act('shuvo', { type: 'wikiVote', page: 'lab-rules', value: 1 });
+  await act('shuvo', { type: 'wikiVote', page: 'lab-rules', value: 1 });
+  assert.equal((await st('shuvo')).wiki.find((x) => x.id === 'lab-rules')!.up, 1);
+  await act('shuvo', { type: 'wikiVote', page: 'lab-rules', value: -1 });
+  const v = await st('shuvo');
+  assert.deepEqual(
+    [v.wiki.find((x) => x.id === 'lab-rules')!.up, v.wikiVotes['lab-rules']],
+    [0, -1],
+  );
+
+  const x0 = earned((await st('shuvo')).s);
+  await refused(
+    400,
+    act('shuvo', { type: 'wikiSuggest', page: 'lab-rules', kind: 'Fix', body: 'x' }),
+  );
+  await act('shuvo', {
+    type: 'wikiSuggest',
+    page: 'lab-rules',
+    kind: 'Add',
+    body: 'Add: no food.',
+  });
+  await act('shuvo', { type: 'wikiSuggest', page: 'lab-rules', kind: 'Fix', body: 'Typo in 01.' });
+  const [b, a] = (await st('sadia')).wikiSuggestions.filter((g) => g.page === 'lab-rules');
+  await refused(403, act('shuvo', { type: 'wikiReview', id: a!.id, decision: 'merge' }));
+  await act('sadia', { type: 'wikiSuggest', page: 'lab-rules', kind: 'Fix', body: 'My own fix.' });
+  const own = (await st('sadia')).wikiSuggestions.find((g) => g.mine)!;
+  await refused(404, act('sadia', { type: 'wikiReview', id: own.id, decision: 'merge' }));
+  await act('sadia', { type: 'wikiReview', id: a!.id, decision: 'merge' });
+  await refused(404, act('tanvir', { type: 'wikiReview', id: a!.id, decision: 'merge' })); // once only
+  await act('tanvir', { type: 'wikiReview', id: b!.id, decision: 'decline' });
+  assert.equal(earned((await st('shuvo')).s) - x0, XP.wikiMerge);
+  await refused(403, act('shuvo', { type: 'wikiDelete', id: 'lab-rules' }));
+  await act('sadia', { type: 'wikiDelete', id: 'lab-rules' });
+  assert.equal(
+    (await st('shuvo')).wiki.some((x) => x.id === 'lab-rules'),
+    false,
+  );
 });
 test('progress: simultaneous writes by one member never lose an update', async () => {
   const ids = ['282A', '118A', '266A', '160A', '1352C', '26A', '230B', '1512B'];
@@ -318,9 +376,19 @@ test('daily quiz: five fixed picks, answers hidden until picked, one answer each
   );
   const q = s.quiz[0]!;
   await act('shuvo', { type: 'quizAnswer', id: q.id, pick: 1, isCorrect: true });
-  const after = (await st('shuvo')).quiz[0]!;
+  const mine = await st('shuvo');
+  const after = mine.quiz[0]!;
   assert.equal(after.picked, 1);
   assert.equal(typeof after.answer, 'number');
+  assert.equal(
+    after.clubRight,
+    after.answer === 1 ? 100 : 0,
+    'the club share counts today’s answers',
+  );
+  assert.equal(typeof after.why, 'string', 'the explanation comes with the answer');
+  assert.equal(mine.quiz[1]!.why, null, 'and not before');
+  assert.ok(mine.quizDays.length >= 1);
+  assert.ok(mine.quizBoard.some((b) => b.id === 'shuvo'));
   await refused(409, act('shuvo', { type: 'quizAnswer', id: q.id, pick: 2 }));
   await refused(400, act('shuvo', { type: 'quizAnswer', id: q.id, pick: 4 }));
   const bank = (await st('nadia')).quizBank!;
@@ -440,8 +508,12 @@ test('feed moderation and announcement removal are role-gated and audited', asyn
     act('shuvo', { type: 'moderateFeedPost', postId: post.id, decision: 'remove' }),
   );
   assert.equal((await listFeedReports(db(), 'sadia')).items[0]!.id, post.id); // secretary
+  // Moderators get a to-review line in the inbox; members do not.
+  assert.ok((await st('sadia')).inbox.some((n) => n.id.startsWith('n:reports:')));
+  assert.ok(!(await st('shuvo')).inbox.some((n) => n.id.startsWith('n:reports:')));
   await act('sadia', { type: 'moderateFeedPost', postId: post.id, decision: 'dismiss' });
   assert.equal((await listFeedReports(db(), 'sadia')).items.length, 0);
+  assert.ok(!(await st('sadia')).inbox.some((n) => n.id.startsWith('n:reports:')));
   await act('sadia', { type: 'moderateFeedPost', postId: post.id, decision: 'remove' });
   assert.equal((await listFeedPosts(db(), 'priya', { q: 'Spam spam' })).items.length, 0);
 
@@ -1548,7 +1620,7 @@ test('community ideas: poster-only interested payload, expressInterest, decideIn
   const priyaState = await st('priya');
   assert.equal(earned(priyaState.s) - xApp0, XP.interestAccepted);
   assert.ok(
-    priyaState.inbox.some((n) => n.href === '/app/community?tab=ideas' && /accepted/.test(n.text)),
+    priyaState.inbox.some((n) => n.href === '/club/community/ideas' && /accepted/.test(n.text)),
   );
 });
 
@@ -1569,6 +1641,35 @@ test('members redesign: paginated listMembers, filters, and no alumni', async ()
   // Batch filter
   const batch16 = await listMembers(db(), 'tasnim', { batch: 16 });
   assert.ok(batch16.members.every((m) => m.batch === 16));
+
+  // Rank counts cover the other filters and ignore the rank filter itself
+  const sum = (c: Record<string, number>) => Object.values(c).reduce((a, n) => a + n, 0);
+  assert.equal(sum(p0.rankCounts), p0.total);
+  const [title, n] = Object.entries(p0.rankCounts)[0]!;
+  const tier = await listMembers(db(), 'tasnim', { rating: title, pageSize: 48 });
+  assert.equal(tier.total, n);
+  assert.deepEqual(tier.rankCounts, p0.rankCounts);
+
+  // Sort
+  const byStreak = (await listMembers(db(), 'tasnim', { sort: 'streak', pageSize: 48 })).members;
+  assert.ok(
+    byStreak.every((m, i) => i === 0 || byStreak[i - 1]!.current_streak >= m.current_streak),
+  );
+  const bySolved = (await listMembers(db(), 'tasnim', { sort: 'solved', pageSize: 48 })).members;
+  assert.ok(
+    bySolved.every((m, i) => i === 0 || bySolved[i - 1]!.problems_solved >= m.problems_solved),
+  );
+
+  // Search matches skills; active today counts current members with a session seen since midnight
+  const withSkill = p0.members.find((m) => m.skills.length)!;
+  const bySkill = await listMembers(db(), 'tasnim', { q: withSkill.skills[0], pageSize: 48 });
+  assert.ok(bySkill.members.some((m) => m.id === withSkill.id));
+  await db().query(`delete from sessions`);
+  assert.equal((await listMembers(db(), 'tasnim')).activeToday, 0);
+  await db().query(
+    `insert into sessions (token_hash, user_id, expires_at) values ('t-active', 'tasnim', now() + interval '1 day')`,
+  );
+  assert.equal((await listMembers(db(), 'tasnim')).activeToday, 1);
 });
 
 test('members redesign: getMemberProfile privacy, updateProfile, alumni jobs, and admin actions', async () => {
@@ -2220,7 +2321,7 @@ test('events: organisers run them; members register, apply, rate and download ce
   assert.equal((await ev(id, 'shuvo')).mine[0]!.reason, 'Seats are full');
   assert.ok(
     (await st('shuvo')).inbox.some(
-      (n) => n.href === `/app/events/${id}` && /was declined: Seats are full$/.test(n.text),
+      (n) => n.href === `/club/events/${id}` && /was declined: Seats are full$/.test(n.text),
     ),
     'the member is notified why',
   );
@@ -2392,6 +2493,44 @@ test('sheets: only the CP Head or President curates; links become problems', asy
       (await st('tasnim')).sheets.some((x) => x.id === sh.id),
       false,
     );
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('sheet suggestions: any member sends one, only a curator publishes or declines it', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new Error('offline');
+  }) as typeof fetch;
+  try {
+    const links = 'https://codeforces.com/contest/455/problem/A';
+    await refused(400, act('tasnim', { type: 'sheetSuggest', title: 'Mine', links: 'none' }));
+    await act('tasnim', { type: 'sheetSuggest', title: 'Tasnim picks', why: 'warm-up', links });
+    const g = (await st('tasnim')).sheetSuggestions.find((x) => x.title === 'Tasnim picks')!;
+    assert.equal(g.status, 'pending');
+    assert.equal(g.mine, true);
+    // The Treasurer does not see it; the CP Head does, with a to-review notice.
+    assert.equal(
+      (await st('anika')).sheetSuggestions.some((x) => x.id === g.id),
+      false,
+    );
+    const head = await st('nadia');
+    assert.ok(head.sheetSuggestions.some((x) => x.id === g.id && !x.mine));
+    assert.ok(head.inbox.some((n) => n.id.startsWith('n:sugg:')));
+    await refused(403, act('tasnim', { type: 'sheetReview', id: g.id, decision: 'publish' }));
+    await act('nadia', { type: 'sheetReview', id: g.id, decision: 'publish' });
+    await refused(404, act('nadia', { type: 'sheetReview', id: g.id, decision: 'decline' }));
+    const after = await st('tasnim');
+    const sh = after.sheets.find((x) => x.title === 'Tasnim picks')!;
+    assert.deepEqual(
+      sh.problems.map((p) => p.id),
+      ['455A'],
+    );
+    assert.equal(sh.note, 'warm-up');
+    assert.equal(after.sheetSuggestions.find((x) => x.id === g.id)!.status, 'published');
+    assert.ok(after.inbox.some((n) => n.id === `n:sugg-done:${g.id}`));
+    await act('nadia', { type: 'sheetDelete', id: sh.id });
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -3047,4 +3186,79 @@ test('best order: a new post sits between a fresh hit and old quiet posts; one a
     spreadAuthors(['a', 'a', 'b', 'a', 'c'], (x) => x),
     ['a', 'b', 'a', 'c', 'a'],
   );
+});
+
+test('expense history: approved expenses total per week, month and year, split by category', async () => {
+  // Dated in 2001 so the club's real expenses never land in the same periods.
+  await db().query(
+    `insert into expenses (by, what, amount, event, status, category, created_at) values
+       ('nadia', 'Pens', 100, '', 'approved', 'Printing', '2001-03-05 12:00+06'),
+       ('nadia', 'Tea', 40, '', 'approved', 'Food', '2001-03-20 12:00+06'),
+       ('nadia', 'Prize', 500, '', 'approved', 'Prizes', '2001-07-01 12:00+06'),
+       ('nadia', 'Refused', 999, '', 'rejected', 'Food', '2001-03-06 12:00+06')`,
+  );
+  type P = { start: string; count: number; total: number; cats: Record<string, number> };
+  const q = async (by: string) =>
+    ((await membersQuery(db(), 'tasnim', { action: 'expenseHistory', by })) as P[]).filter((p) =>
+      p.start.startsWith('2001'),
+    );
+  const months = await q('month');
+  assert.deepEqual(
+    months.map((p) => [p.start, p.count, p.total, p.cats]),
+    [
+      ['2001-07-01', 1, 500, { Prizes: 500 }],
+      ['2001-03-01', 2, 140, { Printing: 100, Food: 40 }],
+    ],
+  );
+  assert.deepEqual(
+    (await q('year')).map((p) => [p.start, p.total]),
+    [['2001-01-01', 640]],
+  );
+  assert.equal((await q('week')).length, 3);
+  await refused(400, membersQuery(db(), 'tasnim', { action: 'expenseHistory', by: 'day' }));
+  await db().query(`delete from expenses where created_at < '2002-01-01'`);
+});
+
+test('treasurer messages: a member writes, the treasurer sees it waiting and replies, each side reads the other', async () => {
+  type M = { mine: boolean; body: string; read: boolean };
+  type T = { id: string; unread: number; fromMember: boolean; last: string };
+  const q = (id: string, b: Record<string, unknown>) => membersQuery(db(), id, b);
+  await refused(400, q('priya', { action: 'financeMessage', body: '   ' }));
+  const sent = (await q('priya', {
+    action: 'financeMessage',
+    body: 'Did my Nagad payment arrive?',
+  })) as M[];
+  assert.deepEqual(sent.at(-1), {
+    ...sent.at(-1)!,
+    mine: true,
+    body: 'Did my Nagad payment arrive?',
+  });
+  // Another member can neither read nor answer the thread; the President reads it but does not reply.
+  await refused(403, q('tasnim', { action: 'financeThread', member: 'priya' }));
+  await refused(403, q('tasnim', { action: 'financeMessage', member: 'priya', body: 'hi' }));
+  await refused(403, q('tanvir', { action: 'financeMessage', member: 'priya', body: 'hi' }));
+  const threads = (await q('anika', { action: 'financeThreads' })) as T[];
+  assert.deepEqual(
+    threads.find((t) => t.id === 'priya'),
+    { ...threads.find((t) => t.id === 'priya')!, unread: 1, fromMember: true },
+  );
+  assert.ok((await st('anika')).inbox.some((n) => n.id.startsWith('n:fmsgw:')));
+  await q('anika', { action: 'financeThread', member: 'priya' }); // opening it reads it
+  assert.ok(!(await st('anika')).inbox.some((n) => n.id.startsWith('n:fmsgw:')));
+  await q('anika', {
+    action: 'financeMessage',
+    member: 'priya',
+    body: 'Yes, verified this morning.',
+  });
+  assert.ok((await st('priya')).inbox.some((n) => n.id.startsWith('n:fmsg:')));
+  const read = (await q('priya', { action: 'financeThread' })) as M[];
+  assert.deepEqual(
+    read.slice(-2).map((m) => [m.mine, m.body]),
+    [
+      [true, 'Did my Nagad payment arrive?'],
+      [false, 'Yes, verified this morning.'],
+    ],
+  );
+  assert.ok(!(await st('priya')).inbox.some((n) => n.id.startsWith('n:fmsg:')));
+  await db().query(`delete from finance_messages where member = 'priya'`);
 });

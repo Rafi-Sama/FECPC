@@ -1,4 +1,5 @@
 'use client';
+import { ProfileLink } from '@/components/app/shared/ProfileProvider';
 import { useEffect, useRef } from 'react';
 import { MarkdownBody } from '@/components/app/shared/MarkdownEditor';
 import { TierAvatar, TierName } from '@/components/app/shared/SolvedTier';
@@ -15,6 +16,8 @@ import {
 
 export type UnifiedAnnouncement = {
   id: string;
+  /** The author's member id (club announcements); seeded ones have none. */
+  user_id?: string;
   title: string;
   body_md: string;
   by: string;
@@ -92,15 +95,32 @@ export function AnnouncementModal({
           className={`ann-modal-header flex justify-between items-center p-[1.25rem_1.5rem] ${annModalHeader}`}
         >
           <div className="card-author flex items-center gap-[0.75rem] mb-0">
-            <TierAvatar
-              name={item.by}
-              solved={item.by_solved}
-              avatarUrl={item.by_avatar}
-              size={48}
-            />
+            {item.user_id ? (
+              <ProfileLink id={item.user_id} name={item.by}>
+                <TierAvatar
+                  name={item.by}
+                  solved={item.by_solved}
+                  avatarUrl={item.by_avatar}
+                  size={48}
+                />
+              </ProfileLink>
+            ) : (
+              <TierAvatar
+                name={item.by}
+                solved={item.by_solved}
+                avatarUrl={item.by_avatar}
+                size={48}
+              />
+            )}
             <div>
               <div className="font-bold [color:var(--ann-text)] text-[1.1rem]">
-                <TierName name={item.by} solved={item.by_solved} />
+                {item.user_id ? (
+                  <ProfileLink id={item.user_id} name={item.by} className="plink-name">
+                    <TierName name={item.by} solved={item.by_solved} />
+                  </ProfileLink>
+                ) : (
+                  <TierName name={item.by} solved={item.by_solved} />
+                )}
               </div>
               <div className="mono ann-modal-meta mt-[0.25rem]">{metaLine}</div>
             </div>

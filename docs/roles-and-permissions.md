@@ -30,9 +30,10 @@ Generated from `packages/contracts/src/capabilities.ts`.
 | `sheet.stats`               | See sheet completion statistics                                  |        |        |    ✓    |           |           |     ✓     |      ✓      |
 | `sheet.curate`              | Publish curated problem sheets                                   |        |        |    ✓    |           |           |     ✓     |      ✓      |
 | `learning.curate`           | Keep the course list and the daily quiz bank                     |        |        |    ✓    |           |           |     ✓     |      ✓      |
+| `wiki.edit`                 | Edit wiki pages, review wiki suggestions                         |        |        |         |           |     ✓     |     ✓     |      ✓      |
 | `payments.verify`           | Verify member payments                                           |        |        |         |     ✓     |           |   view    |      ✓      |
 | `finance.fee`               | Set the amount of member dues                                    |        |        |         |           |     ✓     |     ✓     |      ✓      |
-| `finance.wallets` | Set the wallet numbers members pay into | | | | ✓ | | ✓ | ✓ |
+| `finance.wallets`           | Set the wallet numbers members pay into                          |        |        |         |     ✓     |           |     ✓     |      ✓      |
 | `expense.approve`           | Approve expenses                                                 |        |        |         |  propose  |           |     ✓     |      ✓      |
 | `event.publish`             | Run events: create, registrations, feedback, certificates        |        |        |         |           |     ✓     |     ✓     |      ✓      |
 | `contest.run`               | Choose the contests on the contest-day scoreboard                |        |        |    ✓    |           |     ✓     |     ✓     |      ✓      |

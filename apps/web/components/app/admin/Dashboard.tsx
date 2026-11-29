@@ -1,4 +1,5 @@
 'use client';
+import { useOpenProfile } from '@/components/app/shared/ProfileProvider';
 import Link from 'next/link';
 import { useStore } from '@/components/app/Store';
 import { rankFor } from '@fecpc/contracts';
@@ -27,6 +28,7 @@ function Rows({ rows }: { rows: [string, number, string?][] }) {
 
 /** The executive overview, counted from the live state payload. A role only sees what it can act on. */
 export function Dashboard({ go, exp }: { go: (tab: string) => void; exp: boolean }) {
+  const openProfile = useOpenProfile();
   const { office, term, fundTotal, counts } = useStore();
   // Counted on the server (office.people), so the dashboard never waits for the roster.
   const p = office.people ?? {
@@ -53,20 +55,20 @@ export function Dashboard({ go, exp }: { go: (tab: string) => void; exp: boolean
     [
       (office.queue ?? []).filter((q) => q.status === 'pending' && !q.mine).length,
       'payments to verify',
-      '/app/finance#Payments',
+      '/club/finance/payments',
     ],
     [
       (office.expenses ?? []).filter(
         (e) => e.status === 'pending' || e.status === 'sent to President',
       ).length,
       'expenses to decide',
-      '/app/finance#Expenses',
+      '/club/finance/expenses',
     ],
     [office.mail?.failed.length ?? 0, 'emails failed to send', () => go('Recruit')],
     [
       (office.ops?.tasks ?? []).filter((t) => t.due && t.due < today && t.col !== 'Done').length,
       'committee tasks overdue',
-      '/app/ops',
+      '/run/workspace',
     ],
   ];
   const open = todo.filter(([n]) => n > 0);
@@ -185,9 +187,12 @@ export function Dashboard({ go, exp }: { go: (tab: string) => void; exp: boolean
           <ul className="list">
             {p.unlinked.map((m) => (
               <li key={m.id}>
-                <Link className="link grow" href={`/app/directory?q=${encodeURIComponent(m.name)}`}>
+                <button
+                  className="link grow text-left [background:none] [border:0] p-0 cursor-pointer"
+                  onClick={(e) => openProfile(m.id, e.currentTarget)}
+                >
                   {m.name}
-                </Link>
+                </button>
                 <span className="label">{m.batch ? `Batch ${m.batch}` : ''}</span>
               </li>
             ))}

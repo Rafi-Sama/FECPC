@@ -13,6 +13,7 @@ export const XP_RULES = [
   { key: 'vjSolved', label: 'VJudge problem solved', group: 'Training', def: 12 },
   { key: 'streakDay', label: 'Day of current Codeforces streak', group: 'Training', def: 30 },
   { key: 'resource', label: 'Wiki page completed', group: 'Training', def: 15 },
+  { key: 'wikiMerge', label: 'Wiki edit suggestion merged', group: 'Community', def: 5 },
   { key: 'quest', label: 'All three starter quests', group: 'Training', def: 50 },
   { key: 'checkin', label: 'Daily check-in', group: 'Habits', def: 5 },
   { key: 'read', label: 'Notification or announcement read', group: 'Habits', def: 3 },
@@ -117,6 +118,8 @@ export type Earn = {
   feedUpvotes?: number;
   ideasCount?: number;
   acceptedInterests?: number;
+  /** Wiki edit suggestions a reviewer merged (gave points for). */
+  wikiMerged?: number;
   /** Kudos received anywhere: profile, ideas, milestones. */
   kudosReceived?: number;
 };
@@ -151,6 +154,7 @@ export function earnCounts(s: Earn, rates: XpRates = XP_DEFAULTS): Partial<Recor
     feedUpvote: s.feedUpvotes ?? 0,
     idea: s.ideasCount ?? 0,
     interestAccepted: s.acceptedInterests ?? 0,
+    wikiMerge: s.wikiMerged ?? 0,
     kudosReceived: s.kudosReceived ?? 0,
     quest: quests(s).every((x) => x.done) ? 1 : 0,
   };

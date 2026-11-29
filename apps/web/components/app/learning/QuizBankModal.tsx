@@ -30,6 +30,7 @@ export function QuizBankModal({
     '',
   ]);
   const [editCorrectIndex, setEditCorrectIndex] = useState(0);
+  const [editWhy, setEditWhy] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +89,7 @@ export function QuizBankModal({
       q.options[3] || '',
     ]);
     setEditCorrectIndex(q.answer);
+    setEditWhy(q.why ?? '');
     setError(null);
   };
 
@@ -119,6 +121,7 @@ export function QuizBankModal({
       question: trimmedQ,
       options: trimmedOpts,
       answer: editCorrectIndex,
+      why: editWhy.trim(),
     });
     setSaving(false);
     if (ok) setEditingId(null);
@@ -228,6 +231,19 @@ export function QuizBankModal({
                         <option value={2}>Option C</option>
                         <option value={3}>Option D</option>
                       </select>
+                    </div>
+
+                    <div className="form-group mt-2.5">
+                      <label htmlFor={`edit-why-${q.id}`}>
+                        Explanation (shown after answering)
+                      </label>
+                      <textarea
+                        id={`edit-why-${q.id}`}
+                        rows={2}
+                        maxLength={300}
+                        value={editWhy}
+                        onChange={(e) => setEditWhy(e.target.value)}
+                      />
                     </div>
 
                     <div className="row between mt-3.5">

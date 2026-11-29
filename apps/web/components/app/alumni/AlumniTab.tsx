@@ -3,20 +3,23 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlumniCard } from './AlumniCard';
 import type { AlumniSummary } from '@fecpc/contracts';
 import { useStore } from '@/components/app/Store';
+import { ALUMNI_FIRST, ALUMNI_PAGE, type AlumniList } from './list';
 
-import { filterChip, emptyPanel, listKicker } from '@/components/app/alumni/ui';
+import { emptyPanel, listKicker } from '@/components/app/alumni/ui';
 
-const searchInput =
-  'py-3 px-3.5 [border:2px_solid_var(--line2)] [background:var(--bg)] [font:14px_Inter,_Arial,_sans-serif] min-h-[44px] text-ink w-full cursor-pointer';
+// The last first-page answer, by its request: coming back to the tab shows it at once while it refreshes.
+const seen = new Map<string, AlumniList>();
 
 export function AlumniTab({
   searchQuery,
   onOpenProfile,
   onCountChange,
+  initial,
 }: {
   searchQuery?: string;
   onOpenProfile: (id: string) => void;
   onCountChange?: (total: number) => void;
+  initial?: AlumniList | null;
 }) {
   const { me } = useStore();
   const [q, setQ] = useState(searchQuery ?? '');
@@ -24,14 +27,28 @@ export function AlumniTab({
   const [location, setLocation] = useState('all');
   const [availableOnly, setAvailableOnly] = useState(false);
 
-  const [alumni, setAlumni] = useState<AlumniSummary[]>([]);
-  const [total, setTotal] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
+  const body = (targetPage: number) => ({
+    action: 'listAlumni',
+    q: q.trim() || undefined,
+    batch: batch !== 'all' ? batch : undefined,
+    location: location !== 'all' ? location : undefined,
+    availableOnly: availableOnly ? true : undefined,
+    page: targetPage,
+    pageSize: ALUMNI_PAGE,
+  });
+  const first = useRef(
+    searchQuery ? null : (initial ?? seen.get(JSON.stringify(ALUMNI_FIRST)) ?? null),
+  );
+  const [alumni, setAlumni] = useState<AlumniSummary[]>(first.current?.alumni ?? []);
+  const [total, setTotal] = useState(first.current?.total ?? 0);
+  const [hasMore, setHasMore] = useState(first.current?.hasMore ?? false);
   const [page, setPage] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!first.current);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [batchOptions, setBatchOptions] = useState<number[]>([]);
-  const [locationOptions, setLocationOptions] = useState<string[]>([]);
+  const [batchOptions, setBatchOptions] = useState<number[]>(first.current?.batchOptions ?? []);
+  const [locationOptions, setLocationOptions] = useState<string[]>(
+    first.current?.locationOptions ?? [],
+  );
 
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Only the latest request may fill the list: an older, slower answer arriving later is dropped.
@@ -56,28 +73,16 @@ export function AlumniTab({
       else setLoading(true);
 
       try {
+        const req = JSON.stringify(body(targetPage));
         const res = await fetch('/api/alumni', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            action: 'listAlumni',
-            q: q.trim() || undefined,
-            batch: batch !== 'all' ? batch : undefined,
-            location: location !== 'all' ? location : undefined,
-            availableOnly: availableOnly ? true : undefined,
-            page: targetPage,
-            pageSize: 16,
-          }),
+          body: req,
         });
 
         if (res.ok && mine === reqSeq.current) {
-          const data = (await res.json()) as {
-            alumni: AlumniSummary[];
-            total: number;
-            hasMore: boolean;
-            batchOptions: number[];
-            locationOptions: string[];
-          };
+          const data = (await res.json()) as AlumniList;
+          if (!append) seen.set(req, data);
 
           if (append) {
             setAlumni((prev) => [...prev, ...data.alumni]);
@@ -103,13 +108,21 @@ export function AlumniTab({
     [q, batch, location, availableOnly],
   );
 
-  // Trigger search on filter change
+  // Filters apply at once; only typing in the search box waits for a pause. The server's first page (or the one
+  // kept from the last visit) is shown without waiting, and a kept one is refreshed in the background.
+  const typed = useRef(q);
   useEffect(() => {
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-    searchDebounceRef.current = setTimeout(() => {
-      void fetchAlumni(0, false);
-    }, 250);
-
+    const wait = typed.current !== q;
+    typed.current = q;
+    if (first.current) {
+      const fresh = first.current === initial;
+      first.current = null;
+      onCountChangeRef.current?.(total);
+      if (fresh) return;
+    }
+    if (!wait) return void fetchAlumni(0, false);
+    searchDebounceRef.current = setTimeout(() => void fetchAlumni(0, false), 250);
     return () => {
       if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     };
@@ -143,32 +156,41 @@ export function AlumniTab({
 
   return (
     <div className="alumni-tab-view">
-      {/* Subtitle matching mockup 30d77ff9 */}
-      <p className="t -mt-2 mx-0 mb-6 max-w-[560px] text-[14px] leading-[1.55] text-mut">
-        Ask about interviews, careers and life after graduation.
-      </p>
-
-      {/* Filter Row (.pn) matching mockup 30d77ff9 */}
-      <div className="pn p-4 mb-6 flex gap-4 flex-wrap items-center [background:var(--panel)] [border:2px_solid_var(--line2)]">
-        {/* Search input */}
-        <div className="flex-[1_1_280px]">
-          <input
-            type="search"
-            aria-label="Search"
-            placeholder="Search name, batch, location, role or company"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            className="py-3 px-3.5 [border:2px_solid_var(--line2)] [background:var(--bg)] [font:14px_Inter,_Arial,_sans-serif] min-h-[44px] text-ink w-full"
-          />
+      <div
+        className="[display:grid] gap-3 grid-cols-[1fr] mb-6 items-center min-[760px]:grid-cols-2 min-[1100px]:flex min-[1100px]:flex-wrap min-[1100px]:gap-3 min-[1100px]:items-center"
+        role="search"
+        aria-label="Filter alumni"
+      >
+        <div className="min-[1100px]:flex-[1_1_260px] min-[1100px]:min-w-50">
+          <label className="mf-search">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-4-4" />
+            </svg>
+            <input
+              type="search"
+              className="member-filter-ctrl"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Name, batch, location, role or company"
+              aria-label="Search alumni by name, batch, location, role or company"
+            />
+          </label>
         </div>
-
-        {/* Batch select */}
-        <div className="flex-[0_0_170px]">
+        <div className="min-[1100px]:flex-[0_1_168px] min-[1100px]:min-w-37">
           <select
+            className="member-filter-ctrl"
             aria-label="Batch"
             value={batch}
             onChange={(e) => setBatch(e.target.value)}
-            className={searchInput}
           >
             <option value="all">All batches</option>
             {batchOptions.map((b) => (
@@ -178,14 +200,12 @@ export function AlumniTab({
             ))}
           </select>
         </div>
-
-        {/* Location select */}
-        <div className="flex-[0_0_170px]">
+        <div className="min-[1100px]:flex-[0_1_168px] min-[1100px]:min-w-37">
           <select
+            className="member-filter-ctrl"
             aria-label="Location"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
-            className={searchInput}
           >
             <option value="all">All locations</option>
             {locationOptions.map((loc) => (
@@ -195,44 +215,49 @@ export function AlumniTab({
             ))}
           </select>
         </div>
-
-        {/* Segmented availability filter */}
-        <div className="ty ml-0 flex gap-2">
-          <button
-            type="button"
-            className={`${!availableOnly ? 'on' : ''} ${filterChip}`}
-            onClick={() => setAvailableOnly(false)}
-            style={{
-              background: !availableOnly ? 'var(--acc, #1F3BFF)' : 'var(--panel, #F6F4EE)',
-              color: !availableOnly ? 'var(--on, #FFFFFF)' : 'var(--ink, #0B0B0B)',
-            }}
-          >
-            All
-          </button>
-          <button
-            type="button"
-            className={`${availableOnly ? 'on' : ''} ${filterChip}`}
-            onClick={() => setAvailableOnly(true)}
-            style={{
-              background: availableOnly ? 'var(--acc, #1F3BFF)' : 'var(--panel, #F6F4EE)',
-              color: availableOnly ? 'var(--on, #FFFFFF)' : 'var(--ink, #0B0B0B)',
-            }}
-          >
-            Available only
-          </button>
+        <div
+          className="col-span-full min-[1100px]:basis-full flex flex-wrap gap-1.5"
+          role="group"
+          aria-label="Availability"
+        >
+          {([false, true] as const).map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              className="chip mf-chip"
+              aria-pressed={availableOnly === on}
+              onClick={() => setAvailableOnly(on)}
+            >
+              {on ? 'Available only' : 'All'}
+            </button>
+          ))}
+          {isFiltered && (
+            <button type="button" className="btn xs line" onClick={handleResetFilters}>
+              Reset
+            </button>
+          )}
         </div>
       </div>
 
       {/* Grid (.gr) */}
       {loading && alumni.length === 0 ? (
-        <div className="gr [display:grid] grid-cols-[repeat(auto-fill,_minmax(320px,_1fr))] gap-6">
-          {[1, 2, 3, 4, 5, 6].map((idx) => (
-            <div
-              key={idx}
-              className="h-[320px] [background:var(--panel)] [border:2px_solid_var(--line2)] opacity-[0.6]"
-            />
+        <ul
+          className="gr [display:grid] grid-cols-[repeat(auto-fill,_minmax(320px,_1fr))] gap-6 list-none m-0 p-0"
+          aria-busy="true"
+          aria-label="Loading alumni"
+        >
+          {[0, 1, 2, 3].map((i) => (
+            <li key={i} className="alumni-skeleton">
+              <i className="alumni-skeleton__hero" />
+              <div>
+                <i className="members-skeleton__bar w-[55%]" />
+                <i className="members-skeleton__bar w-[35%]" />
+                <i className="members-skeleton__bar w-[85%]" />
+                <i className="members-skeleton__bar w-[70%]" />
+              </div>
+            </li>
           ))}
-        </div>
+        </ul>
       ) : alumni.length === 0 ? (
         <div className={emptyPanel}>
           <p className={listKicker}>

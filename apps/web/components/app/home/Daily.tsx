@@ -26,7 +26,7 @@ export function SolveCheck({ id, className = 'btn sm' }: { id: string; className
   const [st, setSt] = useState<'idle' | 'busy' | 'no' | 'down'>('idle');
   if (!s.handle)
     return (
-      <Link href="/app/profile" className={`${className} line`}>
+      <Link href="/profile" className={`${className} line`}>
         Link Codeforces to track
       </Link>
     );

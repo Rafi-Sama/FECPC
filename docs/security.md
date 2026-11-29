@@ -48,7 +48,7 @@ What protects member accounts and club data, where it is implemented, and what i
   [Member-area actions](member-area-actions.md)). There is no route-level shortcut a request could bypass.
 - Reads are filtered by role in `loadState` (`office` contains only the datasets the role has a capability
   for) and in the query functions (for example a profile's email only for its owner).
-- The web app's page gates (`/app/admin`, `/app/ops`) and hidden buttons are conveniences, not protection.
+- The web app's page gates (`/run/admin`, `/run/workspace`) and hidden buttons are conveniences, not protection.
 - Separation of duties and rank rules: [Roles and permissions](roles-and-permissions.md).
 
 ## CSRF

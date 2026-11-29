@@ -23,7 +23,7 @@ import {
 } from './actions.ts';
 import { Fail, type Db } from './db.ts';
 import { getTeam } from './teams.ts';
-import { loadState, xpHistory } from './state.ts';
+import { loadState, TZ, xpHistory } from './state.ts';
 import type { In } from './rules.ts';
 
 /** Writes that answer with data. They run as actions: the query endpoint only carries them. */
@@ -158,12 +158,35 @@ export async function members(db: Db, id: string, b: In): Promise<unknown> {
       rating: typeof b.rating === 'string' ? b.rating : undefined,
       skill: typeof b.skill === 'string' ? b.skill : undefined,
       batch: typeof b.batch === 'number' || typeof b.batch === 'string' ? b.batch : undefined,
+      sort: typeof b.sort === 'string' ? b.sort : undefined,
       page: typeof b.page === 'number' ? b.page : undefined,
       pageSize: typeof b.pageSize === 'number' ? b.pageSize : undefined,
     });
   }
 
   if (action === 'xpHistory') return xpHistory(db, id, { before: b.before });
+
+  // Finance → messages to the treasurer: reading a thread marks it read, so these run as actions.
+  if (['financeMessage', 'financeThread', 'financeThreads'].includes(action))
+    return write(id, action, b);
+
+  // Finance → Transparency: every approved expense, totalled per week, month or year (club time), newest first.
+  // Members already see each expense in the term ledger; this only adds the totals over all time.
+  if (action === 'expenseHistory') {
+    const unit = String(b.by ?? '');
+    if (!['week', 'month', 'year'].includes(unit))
+      throw new Fail(400, 'Group by week, month or year.');
+    return (
+      await db.query(
+        `select to_char(p, 'YYYY-MM-DD') as start, sum(n)::int as count, sum(t)::int as total,
+           json_object_agg(category, t) as cats
+         from (select date_trunc($1, created_at at time zone '${TZ}') p, category, count(*) n, sum(amount)::int t
+               from expenses where status = 'approved' group by 1, 2) x
+         group by p order by p desc limit 120`,
+        [unit],
+      )
+    ).rows as { start: string; count: number; total: number; cats: Record<string, number> }[];
+  }
 
   if (action === 'getMemberProfile') {
     return getMemberProfile(db, id, { userId: String(b.userId ?? '') });

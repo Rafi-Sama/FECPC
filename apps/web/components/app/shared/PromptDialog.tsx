@@ -88,7 +88,7 @@ function PromptDialog({
   onDone,
 }: Ask & { onDone: (v: string | null) => void }) {
   const [v, setV] = useState(initial);
-  // Portalled to <body>, outside the themed frame, so it takes the member's theme itself. No store outside /app.
+  // Portalled to <body>, outside the themed frame, so it takes the member's theme itself. No store outside the member area.
   const th = (useStore() as ReturnType<typeof useStore> | null)?.s.flags.dark ? 't-d' : 't-b';
 
   useEffect(() => {

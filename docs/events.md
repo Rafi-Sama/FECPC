@@ -1,9 +1,9 @@
 # Events
 
 Events live in the database. The President and Secretary (`event.publish`) create and run them; members
-register, apply for roles, leave feedback and download certificates from `/app/events/[id]`. Code:
+register, apply for roles, leave feedback and download certificates from `/club/events/[id]`. Code:
 `apps/api/src/modules/member-area/events.ts` (handlers and reads), `packages/contracts/src/events.ts` (shapes,
-`fillTemplate`, `parseCsv`), `apps/web/components/app/events/` and `apps/web/app/app/events/`.
+`fillTemplate`, `parseCsv`), `apps/web/components/app/events/` and `apps/web/app/(member)/club/events/`.
 
 ## Lifecycle
 
@@ -17,7 +17,7 @@ The window must close no later than the start, and open before it closes.
 Organisers edit a saved event in place on its page (`EventHead.tsx`): banner, type, start, place, title and
 description are fields styled as the page, saved through the save bar. Sign-up settings and status, which the
 page does not show, are cards under Organise → Details, each opened alone with Edit. Every save sends the whole
-event, so the API validates it all. New events are made at `/app/events/new` in the same layout (header fields in place, status on the right,
+event, so the API validates it all. New events are made at `/club/events/new` in the same layout (header fields in place, status on the right,
 sign-up below); `?copy=<id>` starts from a past event. The page proposes the new id (`eventSlug`), so it can open
 the event after saving; the API refuses a malformed or taken one.
 
@@ -28,7 +28,7 @@ the event is `published`, `open` or `closed`.
 
 An event can be marked `completed` only once its start time has passed, and the organiser confirms it, since
 it is final: the API refuses any later edit, and its Details tab shows a read-only summary. From there (or from a
-cancelled event), **Run again as a new event** opens `/app/events/new?copy=<id>` (`eventSave` with `copyOf`): the new event gets the
+cancelled event), **Run again as a new event** opens `/club/events/new?copy=<id>` (`eventSave` with `copyOf`): the new event gets the
 same roles and participant/winner certificate designs, and the past one is unchanged. Discarding the copy
 closes it. The seat limit can never be set below the seats already held.
 

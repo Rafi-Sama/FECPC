@@ -137,7 +137,7 @@ export function AlumniSection({
                   <strong>{t.title}</strong>
                 </span>
                 <span className="label text-[12px]">{fmtShortDate(t.created_at)}</span>
-                <Link href="/app/prep" className="profile-modal__link">
+                <Link href="/train/learn/interview-prep" className="profile-modal__link">
                   View in Prep ↗
                 </Link>
               </li>
@@ -171,7 +171,7 @@ export function AlumniSection({
                   {fmtShortDate(b.published_at || b.created_at)}
                 </span>
                 <Link
-                  href={`/app/career?tab=blogs&read=${encodeURIComponent(b.slug)}`}
+                  href={`/club/alumni/blogs/${encodeURIComponent(b.slug)}`}
                   className="profile-modal__link"
                 >
                   Read ↗

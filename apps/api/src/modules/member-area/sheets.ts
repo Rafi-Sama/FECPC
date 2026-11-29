@@ -155,6 +155,19 @@ const line = (v: unknown, min: number, max: number, what: string) => {
     throw new Fail(400, `${what} must be ${min} to ${max} characters.`);
   return t;
 };
+const SUGGESTIONS_OPEN = 5;
+/** Pasted Codeforces links as sheet problems. Names and ratings from Codeforces; one it does not list yet keeps its id as the name. */
+async function resolve(links: unknown): Promise<Picked[]> {
+  const ids = parseLinks(typeof links === 'string' ? links.slice(0, 20_000) : '');
+  if (!ids.length) throw new Fail(400, 'Paste at least one Codeforces problem link.');
+  if (ids.length > 50) throw new Fail(400, 'A sheet holds at most 50 problems.');
+  const set = await problemset(),
+    known = new Map((set?.problems ?? []).map((p) => [pid(p), p]));
+  return ids.map((id) => {
+    const p = known.get(id);
+    return { id, name: p?.name ?? id, rating: p?.rating ?? null, tags: p?.tags.slice(0, 5) ?? [] };
+  });
+}
 const curator = (a: Actor) =>
   need(
     !a.system && canFully(a.roles, 'sheet.curate'),
@@ -166,21 +179,7 @@ export const sheetHandlers: Record<string, Handler> = {
     curator(a);
     const title = line(i.title, 2, 60, 'The title'),
       note = line(i.note ?? '', 0, 200, 'The note');
-    const ids = parseLinks(typeof i.links === 'string' ? i.links.slice(0, 20_000) : '');
-    if (!ids.length) throw new Fail(400, 'Paste at least one Codeforces problem link.');
-    if (ids.length > 50) throw new Fail(400, 'A sheet holds at most 50 problems.');
-    // Names and ratings from Codeforces; a problem it does not list yet keeps its id as the name.
-    const set = await problemset(),
-      known = new Map((set?.problems ?? []).map((p) => [pid(p), p]));
-    const problems: Picked[] = ids.map((id) => {
-      const p = known.get(id);
-      return {
-        id,
-        name: p?.name ?? id,
-        rating: p?.rating ?? null,
-        tags: p?.tags.slice(0, 5) ?? [],
-      };
-    });
+    const problems = await resolve(i.links);
     const id = i.id === undefined ? null : Number(i.id);
     if (id === null)
       await c.query(
@@ -199,6 +198,59 @@ export const sheetHandlers: Record<string, Handler> = {
       `${id === null ? 'published' : 'edited'} sheet "${title}" (${problems.length} problems)`,
     ]);
     return `Sheet saved with ${problems.length} problems.`;
+  },
+  /** Any member proposes a sheet; the links are resolved now so reviewers see names and ratings. */
+  async sheetSuggest(c, a, _p, i) {
+    need(!a.system, 'This is an operator account, not a member. It cannot do that.');
+    const title = line(i.title, 2, 60, 'The title'),
+      why = line(i.why ?? '', 0, 300, 'The reason');
+    const problems = await resolve(i.links);
+    const open = (
+      await c.query(
+        `select count(*)::int n from sheet_suggestions where by = $1 and status = 'pending'`,
+        [a.id],
+      )
+    ).rows[0].n;
+    if (open >= SUGGESTIONS_OPEN)
+      throw new Fail(
+        429,
+        `You have ${SUGGESTIONS_OPEN} suggestions waiting. Wait for a review first.`,
+      );
+    await c.query(
+      `insert into sheet_suggestions (by, title, why, problems) values ($1, $2, $3, $4)`,
+      [a.id, title, why, JSON.stringify(problems)],
+    );
+    return 'Suggestion sent. The CP Head or President will review it.';
+  },
+  /** A curator publishes a pending suggestion as a curated sheet (credited to the suggester) or declines it. */
+  async sheetReview(c, a, _p, i) {
+    curator(a);
+    const publish = i.decision === 'publish';
+    if (!publish && i.decision !== 'decline') throw new Fail(400, 'Publish or decline.');
+    const g = (
+      await c.query(
+        `select id, by, title, why, problems from sheet_suggestions where id = $1 and status = 'pending' for update`,
+        [Number(i.id) || 0],
+      )
+    ).rows[0];
+    if (!g) throw new Fail(404, 'That suggestion was already reviewed or does not exist.');
+    const sheetId = publish
+      ? (
+          await c.query(
+            `insert into sheets (kind, title, note, problems, by) values ('custom', $1, $2, $3, $4) returning id`,
+            [g.title, g.why, JSON.stringify(g.problems), g.by],
+          )
+        ).rows[0].id
+      : null;
+    await c.query(
+      `update sheet_suggestions set status = $2, sheet_id = $3, decided_by = $4, decided_at = now() where id = $1`,
+      [g.id, publish ? 'published' : 'declined', sheetId, a.id],
+    );
+    await c.query(`insert into audit (who, what) values ($1, $2)`, [
+      a.name,
+      `${publish ? 'published' : 'declined'} ${g.by}'s sheet suggestion "${g.title}"`,
+    ]);
+    return publish ? `Published “${g.title}”.` : 'Suggestion declined.';
   },
   async sheetDelete(c, a, _p, i) {
     curator(a);

@@ -109,7 +109,7 @@ own; **medium** — costs a few points or grows with the club; **low** — waste
 
 ### Browser
 
-9. **Critical — `/app/events` rendered every event (TBT 3.7 s).** 1,000 cards, each with a staggered entrance
+9. **Critical — `/club/events` rendered every event (TBT 3.7 s).** 1,000 cards, each with a staggered entrance
    delayed by its index. Fix: 24 cards at a time (`useMore`), the stagger restarts every 24. The server renders
    the first 24 upcoming events; the rest of the upcoming list loads only when the member asks for more, filters
    or searches (loading it unasked was a 300 ms task on every visit), and past events when another tab opens.
@@ -162,7 +162,7 @@ Found when the audit was re-checked on 27 November 2026, after the Tailwind migr
 24. **High — every public page loaded the member area's utilities.** After the migration one utility sheet held
     the classes of every page, so public pages downloaded 38.5 KB (gzip) of CSS and FCP went from 0.9 s to
     1.2–1.5 s (scores 94–97). Fix: each section builds its own utilities (`(site)/site.utilities.css`,
-    `app/app/app.layer.css`), and the root sheet keeps only the layer order and the base styles. CSS per page:
+    `app/(member)/app.layer.css`), and the root sheet keeps only the layer order and the base styles. CSS per page:
     public 15.6 KB, member 57.3 KB (60.2 KB before the migration). Public FCP is back to 0.9 s.
 25. **High — Zod shipped to every member page (36 KB gzip), and tripped the CSP.** The pages import
     `@fecpc/contracts` as a whole, and its auth schemas (used only by the API) are built at module load, so the
@@ -182,29 +182,29 @@ Found when the audit was re-checked on 27 November 2026, after the Tailwind migr
 Every member page waited on findings 1–5 and 10 (the state request and the fade-in); those are not repeated
 below. Numbers refer to the findings above.
 
-| Page                                                         | What was wrong                                                                                                                                                 | Fixed by          |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| `/app` (Today)                                               | Seven identical Codeforces requests; quest links named only "Go" (SEO 90)                                                                                      | 18; link text     |
-| `/app/admin`                                                 | Dashboard counted the roster in the browser; accounts table drew 5,000 rows with three selects each                                                            | 16, 17            |
-| `/app/arena`                                                 | Ranking drew every member; every challenge carried every solver; awards read rounds from the roster                                                            | 4, 5, 16          |
-| `/app/career`                                                | ~90 style recalculations from card animations; Suspense fallback; eager photos; unpaged jobs; whole blog posts in the list; blog list failed for the President | 6, 8, 11, 14, 15  |
-| `/app/community`                                             | Feed fetched after hydration and sorted in `numeric`; Suspense fallback; _Top helpers_ shifted the page; vote and read counts for everything                   | 5, 11, 12, 13, 21 |
-| `/app/contest-day`                                           | Nothing specific                                                                                                                                               | —                 |
-| `/app/contests`                                              | Club table drew every participant; rounds came from the roster                                                                                                 | 4, 12, 16         |
-| `/app/courses`, `/quiz`                                      | Nothing specific                                                                                                                                               | —                 |
-| `/app/directory`                                             | First list fetched after hydration; Suspense fallback; header showed "0 members" until the roster came                                                         | 4, 11, 12         |
-| `/app/events`                                                | 1,000 cards rendered (TBT 3.7 s); every event ever, with inline banners, fetched after hydration                                                               | 6, 9, 12          |
-| `/app/events/[id]`                                           | Fetched after hydration; the mobile top bar jumped when it arrived (CLS 0.35)                                                                                  | 12, 13            |
-| `/app/events/new`                                            | Suspense fallback                                                                                                                                              | 11                |
-| `/app/finance`                                               | Whole term ledger and every own expense in the state                                                                                                           | 5                 |
-| `/app/learn`, `/prep`, `/wiki`, `/notifications`, `/profile` | Nothing beyond the shared fixes                                                                                                                                | —                 |
-| `/app/sheets`                                                | Solver counts scanned every solve; solve counts for every problem anyone ticked                                                                                | 2, 5              |
-| `/app/teams`                                                 | Team fetched after hydration; the mobile top bar jumped when it arrived (CLS 0.31)                                                                             | 12, 13            |
-| `/app/ops`                                                   | Committee only (404 for others); its lists are small tables                                                                                                    | —                 |
-| `/app/members`, `/app/alumni`                                | Old URLs that redirect to the directory and Career                                                                                                             | —                 |
-| `/`, `/events` (public)                                      | Up to 50 upcoming events with inline banners in the HTML                                                                                                       | 6                 |
-| `/gallery`                                                   | Returns 404 until photos are added to `public/gallery` (by design); not scored                                                                                 | —                 |
-| Other public pages                                           | Static; only the shared fonts                                                                                                                                  | 20                |
+| Page                                                           | What was wrong                                                                                                                                                 | Fixed by          |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `/today` (Today)                                               | Seven identical Codeforces requests; quest links named only "Go" (SEO 90)                                                                                      | 18; link text     |
+| `/run/admin`                                                   | Dashboard counted the roster in the browser; accounts table drew 5,000 rows with three selects each                                                            | 16, 17            |
+| `/play/arena`                                                  | Ranking drew every member; every challenge carried every solver; awards read rounds from the roster                                                            | 4, 5, 16          |
+| `/club/alumni`                                                 | ~90 style recalculations from card animations; Suspense fallback; eager photos; unpaged jobs; whole blog posts in the list; blog list failed for the President | 6, 8, 11, 14, 15  |
+| `/club/community`                                              | Feed fetched after hydration and sorted in `numeric`; Suspense fallback; _Top helpers_ shifted the page; vote and read counts for everything                   | 5, 11, 12, 13, 21 |
+| `/train/contests/contest-day`                                  | Nothing specific                                                                                                                                               | —                 |
+| `/train/contests`                                              | Club table drew every participant; rounds came from the roster                                                                                                 | 4, 12, 16         |
+| `/train/learn/courses`, `/quiz`                                | Nothing specific                                                                                                                                               | —                 |
+| `/club/members`                                                | First list fetched after hydration; Suspense fallback; header showed "0 members" until the roster came                                                         | 4, 11, 12         |
+| `/club/events`                                                 | 1,000 cards rendered (TBT 3.7 s); every event ever, with inline banners, fetched after hydration                                                               | 6, 9, 12          |
+| `/club/events/[id]`                                            | Fetched after hydration; the mobile top bar jumped when it arrived (CLS 0.35)                                                                                  | 12, 13            |
+| `/club/events/new`                                             | Suspense fallback                                                                                                                                              | 11                |
+| `/club/finance`                                                | Whole term ledger and every own expense in the state                                                                                                           | 5                 |
+| `/train/learn`, `/prep`, `/wiki`, `/notifications`, `/profile` | Nothing beyond the shared fixes                                                                                                                                | —                 |
+| `/train/sheets`                                                | Solver counts scanned every solve; solve counts for every problem anyone ticked                                                                                | 2, 5              |
+| `/train/icpc-teams`                                            | Team fetched after hydration; the mobile top bar jumped when it arrived (CLS 0.31)                                                                             | 12, 13            |
+| `/run/workspace`                                               | Committee only (404 for others); its lists are small tables                                                                                                    | —                 |
+| `/club/members`, `/club/alumni`                                | Old URLs that redirect to the directory and Career                                                                                                             | —                 |
+| `/`, `/events` (public)                                        | Up to 50 upcoming events with inline banners in the HTML                                                                                                       | 6                 |
+| `/gallery`                                                     | Returns 404 until photos are added to `public/gallery` (by design); not scored                                                                                 | —                 |
+| Other public pages                                             | Static; only the shared fonts                                                                                                                                  | 20                |
 
 ## Scores
 
@@ -217,8 +217,8 @@ November; SEO 60 because the page is `noindex` on purpose).
 9 officer pages reach 95; the rest score 92–94, except Community (87 as a member, 88 as the President).
 Accessibility, best practices and SEO are 95 or more everywhere.
 
-Before the audit's changes, member pages scored **41–63** where they loaded at all (`/app` 41 and `/app/admin` 44
-with photos; 56–63 without; `/app/events` 66), and the public pages 95–98. Lighthouse is not meaningful for the
+Before the audit's changes, member pages scored **41–63** where they loaded at all (`/today` 41 and `/run/admin` 44
+with photos; 56–63 without; `/club/events` 66), and the public pages 95–98. Lighthouse is not meaningful for the
 original state request (15 s before the first byte), so the "before" scores above are already after findings 1
 and 2.
 
@@ -230,44 +230,44 @@ that pass). The same page moves 3–5 points between runs. Community is the exce
 
 **Member pages, as a member (5,000-member club)**
 
-| Page                      |   Perf | A11y |  BP | SEO |   FCP |   LCP |   TBT | CLS | Perf, 3 runs | CPU |
-| ------------------------- | -----: | ---: | --: | --: | ----: | ----: | ----: | --: | ------------ | --- |
-| `/app`                    | **96** |   96 |  96 | 100 | 1.4 s | 2.8 s | 60 ms |   0 | 96/93/96     | 2x  |
-| `/app/alumni`             | **96** |  100 | 100 | 100 | 1.2 s | 2.7 s | 50 ms |   0 | 96/98/96     | 2x  |
-| `/app/arena`              | **96** |   96 |  96 | 100 | 1.4 s | 2.8 s | 40 ms |   0 | 96/96/96     | 2x  |
-| `/app/career`             | **96** |   96 |  96 | 100 | 1.4 s | 2.8 s | 40 ms |   0 | 96/96/96     | 2x  |
-| `/app/community`          | **87** |  100 | 100 | 100 | 1.4 s | 4.0 s | 20 ms |   0 | 87/87/88     | 2x  |
-| `/app/contest-day`        | **95** |  100 | 100 | 100 | 1.4 s | 2.9 s | 70 ms |   0 | 96/95/93     | 2x  |
-| `/app/contests`           | **96** |   95 |  96 | 100 | 1.4 s | 2.6 s | 70 ms |   0 | 96/96/96     | 2x  |
-| `/app/courses`            | **92** |   98 | 100 | 100 | 1.5 s | 3.3 s | 40 ms |   0 | 96/92/92     | 2x  |
-| `/app/directory`          | **94** |   96 | 100 | 100 | 1.4 s | 3.0 s | 40 ms |   0 | 91/94/94     | 2x  |
-| `/app/events`             | **93** |  100 | 100 | 100 | 1.4 s | 3.2 s | 60 ms |   0 | 93/93/95     | 2x  |
-| `/app/events/perf-ev-900` | **95** |   95 | 100 | 100 | 1.4 s | 2.9 s | 40 ms |   0 | 91/95/96     | 2x  |
-| `/app/events/new`         | **96** |  100 | 100 | 100 | 1.4 s | 2.7 s | 40 ms |   0 | 96/96/96     | 2x  |
-| `/app/finance`            | **95** |   98 | 100 | 100 | 1.4 s | 2.7 s | 80 ms |   0 | 91/95/95     | 2x  |
-| `/app/learn`              | **96** |  100 | 100 | 100 | 1.4 s | 2.7 s | 30 ms |   0 | 96/96/96     | 2x  |
-| `/app/members`            | **96** |  100 | 100 | 100 | 1.2 s | 2.7 s | 50 ms |   0 | 96/96/96     | 2x  |
-| `/app/notifications`      | **95** |  100 | 100 | 100 | 1.4 s | 2.9 s | 70 ms |   0 | 95/96/93     | 2x  |
-| `/app/prep`               | **96** |   98 | 100 | 100 | 1.4 s | 2.7 s | 40 ms |   0 | 92/96/96     | 2x  |
-| `/app/profile`            | **95** |   96 |  96 | 100 | 1.4 s | 2.9 s | 40 ms |   0 | 95/96/93     | 2x  |
-| `/app/quiz`               | **96** |  100 | 100 | 100 | 1.5 s | 2.7 s | 40 ms |   0 | 96/96/96     | 2x  |
-| `/app/sheets`             | **93** |   96 |  96 | 100 | 1.4 s | 3.2 s | 70 ms |   0 | 96/93/93     | 2x  |
-| `/app/teams`              | **96** |  100 | 100 | 100 | 1.4 s | 2.7 s | 40 ms |   0 | 96/96/96     | 2x  |
-| `/app/wiki`               | **93** |  100 | 100 | 100 | 1.4 s | 3.2 s | 70 ms |   0 | 93/93/96     | 2x  |
+| Page                          |   Perf | A11y |  BP | SEO |   FCP |   LCP |   TBT | CLS | Perf, 3 runs | CPU |
+| ----------------------------- | -----: | ---: | --: | --: | ----: | ----: | ----: | --: | ------------ | --- |
+| `/today`                      | **96** |   96 |  96 | 100 | 1.4 s | 2.8 s | 60 ms |   0 | 96/93/96     | 2x  |
+| `/club/alumni`                | **96** |  100 | 100 | 100 | 1.2 s | 2.7 s | 50 ms |   0 | 96/98/96     | 2x  |
+| `/play/arena`                 | **96** |   96 |  96 | 100 | 1.4 s | 2.8 s | 40 ms |   0 | 96/96/96     | 2x  |
+| `/club/alumni`                | **96** |   96 |  96 | 100 | 1.4 s | 2.8 s | 40 ms |   0 | 96/96/96     | 2x  |
+| `/club/community`             | **87** |  100 | 100 | 100 | 1.4 s | 4.0 s | 20 ms |   0 | 87/87/88     | 2x  |
+| `/train/contests/contest-day` | **95** |  100 | 100 | 100 | 1.4 s | 2.9 s | 70 ms |   0 | 96/95/93     | 2x  |
+| `/train/contests`             | **96** |   95 |  96 | 100 | 1.4 s | 2.6 s | 70 ms |   0 | 96/96/96     | 2x  |
+| `/train/learn/courses`        | **92** |   98 | 100 | 100 | 1.5 s | 3.3 s | 40 ms |   0 | 96/92/92     | 2x  |
+| `/club/members`               | **94** |   96 | 100 | 100 | 1.4 s | 3.0 s | 40 ms |   0 | 91/94/94     | 2x  |
+| `/club/events`                | **93** |  100 | 100 | 100 | 1.4 s | 3.2 s | 60 ms |   0 | 93/93/95     | 2x  |
+| `/club/events/perf-ev-900`    | **95** |   95 | 100 | 100 | 1.4 s | 2.9 s | 40 ms |   0 | 91/95/96     | 2x  |
+| `/club/events/new`            | **96** |  100 | 100 | 100 | 1.4 s | 2.7 s | 40 ms |   0 | 96/96/96     | 2x  |
+| `/club/finance`               | **95** |   98 | 100 | 100 | 1.4 s | 2.7 s | 80 ms |   0 | 91/95/95     | 2x  |
+| `/train/learn`                | **96** |  100 | 100 | 100 | 1.4 s | 2.7 s | 30 ms |   0 | 96/96/96     | 2x  |
+| `/club/members`               | **96** |  100 | 100 | 100 | 1.2 s | 2.7 s | 50 ms |   0 | 96/96/96     | 2x  |
+| `/inbox`                      | **95** |  100 | 100 | 100 | 1.4 s | 2.9 s | 70 ms |   0 | 95/96/93     | 2x  |
+| `/train/learn/interview-prep` | **96** |   98 | 100 | 100 | 1.4 s | 2.7 s | 40 ms |   0 | 92/96/96     | 2x  |
+| `/profile`                    | **95** |   96 |  96 | 100 | 1.4 s | 2.9 s | 40 ms |   0 | 95/96/93     | 2x  |
+| `/train/learn/quiz`           | **96** |  100 | 100 | 100 | 1.5 s | 2.7 s | 40 ms |   0 | 96/96/96     | 2x  |
+| `/train/sheets`               | **93** |   96 |  96 | 100 | 1.4 s | 3.2 s | 70 ms |   0 | 96/93/93     | 2x  |
+| `/train/icpc-teams`           | **96** |  100 | 100 | 100 | 1.4 s | 2.7 s | 40 ms |   0 | 96/96/96     | 2x  |
+| `/club/wiki`                  | **93** |  100 | 100 | 100 | 1.4 s | 3.2 s | 70 ms |   0 | 93/93/96     | 2x  |
 
 **Officer pages, as the President**
 
-| Page                      |   Perf | A11y |  BP | SEO |   FCP |   LCP |   TBT |  CLS | Perf, 3 runs | CPU |
-| ------------------------- | -----: | ---: | --: | --: | ----: | ----: | ----: | ---: | ------------ | --- |
-| `/app/admin`              | **95** |  100 | 100 | 100 | 1.5 s | 2.9 s | 40 ms |    0 | 95/94/96     | 2x  |
-| `/app/ops`                | **95** |  100 | 100 | 100 | 1.5 s | 2.9 s | 40 ms | 0.02 | 95/95/95     | 2x  |
-| `/app/finance`            | **94** |   98 | 100 | 100 | 1.5 s | 3.0 s | 40 ms |    0 | 95/94/94     | 2x  |
-| `/app/events`             | **94** |  100 | 100 | 100 | 1.5 s | 3.0 s | 80 ms |    0 | 92/94/94     | 2x  |
-| `/app/events/perf-ev-900` | **92** |   96 | 100 | 100 | 1.7 s | 3.2 s | 40 ms |    0 | 92/92/92     | 2x  |
-| `/app`                    | **94** |   96 |  96 | 100 | 1.5 s | 2.9 s | 70 ms |    0 | 93/94/95     | 2x  |
-| `/app/directory`          | **94** |   96 | 100 | 100 | 1.5 s | 3.0 s | 40 ms |    0 | 94/90/94     | 2x  |
-| `/app/community`          | **88** |  100 | 100 | 100 | 1.7 s | 3.8 s | 40 ms |    0 | 86/88/88     | 2x  |
-| `/app/arena`              | **95** |   96 |  96 | 100 | 1.5 s | 2.9 s | 50 ms |    0 | 95/94/95     | 2x  |
+| Page                       |   Perf | A11y |  BP | SEO |   FCP |   LCP |   TBT |  CLS | Perf, 3 runs | CPU |
+| -------------------------- | -----: | ---: | --: | --: | ----: | ----: | ----: | ---: | ------------ | --- |
+| `/run/admin`               | **95** |  100 | 100 | 100 | 1.5 s | 2.9 s | 40 ms |    0 | 95/94/96     | 2x  |
+| `/run/workspace`           | **95** |  100 | 100 | 100 | 1.5 s | 2.9 s | 40 ms | 0.02 | 95/95/95     | 2x  |
+| `/club/finance`            | **94** |   98 | 100 | 100 | 1.5 s | 3.0 s | 40 ms |    0 | 95/94/94     | 2x  |
+| `/club/events`             | **94** |  100 | 100 | 100 | 1.5 s | 3.0 s | 80 ms |    0 | 92/94/94     | 2x  |
+| `/club/events/perf-ev-900` | **92** |   96 | 100 | 100 | 1.7 s | 3.2 s | 40 ms |    0 | 92/92/92     | 2x  |
+| `/today`                   | **94** |   96 |  96 | 100 | 1.5 s | 2.9 s | 70 ms |    0 | 93/94/95     | 2x  |
+| `/club/members`            | **94** |   96 | 100 | 100 | 1.5 s | 3.0 s | 40 ms |    0 | 94/90/94     | 2x  |
+| `/club/community`          | **88** |  100 | 100 | 100 | 1.7 s | 3.8 s | 40 ms |    0 | 86/88/88     | 2x  |
+| `/play/arena`              | **95** |   96 |  96 | 100 | 1.5 s | 2.9 s | 50 ms |    0 | 95/94/95     | 2x  |
 
 **Public pages**
 
@@ -291,25 +291,25 @@ autocannon on the final build, on mains power, with the database, the API, the w
 generator sharing one 12-core laptop. Absolute numbers are therefore low; the shape is what matters. No request
 failed in any scenario.
 
-| Scenario                    | Concurrent | Requests | Req/s |     p50 |     p90 |     p99 | Errors |
-| --------------------------- | ---------: | -------: | ----: | ------: | ------: | ------: | -----: |
-| api state (member)          |         50 |     2000 |    57 |  819 ms |  981 ms | 1404 ms |      0 |
-| api state (president)       |         50 |     1000 |    21 | 2274 ms | 2834 ms | 3052 ms |      0 |
-| api roster (full)           |         50 |     1000 |   250 |   63 ms |  435 ms | 1426 ms |      0 |
-| api roster (304)            |         50 |     5000 |  2500 |   14 ms |   16 ms |   18 ms |      0 |
-| api feed page               |         50 |     3000 |    83 |  572 ms |  702 ms |  849 ms |      0 |
-| api directory page          |         50 |     3000 |   429 |  115 ms |  124 ms |  134 ms |      0 |
-| api upcoming events         |         50 |     1000 |   111 |  432 ms |  493 ms |  573 ms |      0 |
-| api jobs page               |         50 |     3000 |   500 |   85 ms |   93 ms |  101 ms |      0 |
-| api audit log (president)   |         50 |     2000 |   118 |  388 ms |  493 ms |  595 ms |      0 |
-| api public events           |         50 |     5000 |  1000 |   42 ms |   50 ms |   58 ms |      0 |
-| api avatar image            |         50 |     5000 |  2501 |   19 ms |   21 ms |   22 ms |      0 |
-| web / (public)              |         50 |     2000 |   667 |   33 ms |   47 ms |  639 ms |      0 |
-| web /app (member)           |         20 |      500 |    33 |  560 ms |  636 ms |  852 ms |      0 |
-| web /app/directory (member) |         20 |      500 |    29 |  652 ms |  758 ms | 1482 ms |      0 |
-| web /app/community (member) |         20 |      500 |    25 |  764 ms | 1077 ms | 1295 ms |      0 |
-| web /app/events (member)    |         20 |      300 |    27 |  756 ms |  839 ms |  895 ms |      0 |
-| web /app/admin (president)  |         20 |      300 |    14 | 1504 ms | 1665 ms | 1764 ms |      0 |
+| Scenario                     | Concurrent | Requests | Req/s |     p50 |     p90 |     p99 | Errors |
+| ---------------------------- | ---------: | -------: | ----: | ------: | ------: | ------: | -----: |
+| api state (member)           |         50 |     2000 |    57 |  819 ms |  981 ms | 1404 ms |      0 |
+| api state (president)        |         50 |     1000 |    21 | 2274 ms | 2834 ms | 3052 ms |      0 |
+| api roster (full)            |         50 |     1000 |   250 |   63 ms |  435 ms | 1426 ms |      0 |
+| api roster (304)             |         50 |     5000 |  2500 |   14 ms |   16 ms |   18 ms |      0 |
+| api feed page                |         50 |     3000 |    83 |  572 ms |  702 ms |  849 ms |      0 |
+| api directory page           |         50 |     3000 |   429 |  115 ms |  124 ms |  134 ms |      0 |
+| api upcoming events          |         50 |     1000 |   111 |  432 ms |  493 ms |  573 ms |      0 |
+| api jobs page                |         50 |     3000 |   500 |   85 ms |   93 ms |  101 ms |      0 |
+| api audit log (president)    |         50 |     2000 |   118 |  388 ms |  493 ms |  595 ms |      0 |
+| api public events            |         50 |     5000 |  1000 |   42 ms |   50 ms |   58 ms |      0 |
+| api avatar image             |         50 |     5000 |  2501 |   19 ms |   21 ms |   22 ms |      0 |
+| web / (public)               |         50 |     2000 |   667 |   33 ms |   47 ms |  639 ms |      0 |
+| web /app (member)            |         20 |      500 |    33 |  560 ms |  636 ms |  852 ms |      0 |
+| web /club/members (member)   |         20 |      500 |    29 |  652 ms |  758 ms | 1482 ms |      0 |
+| web /club/community (member) |         20 |      500 |    25 |  764 ms | 1077 ms | 1295 ms |      0 |
+| web /club/events (member)    |         20 |      300 |    27 |  756 ms |  839 ms |  895 ms |      0 |
+| web /run/admin (president)   |         20 |      300 |    14 | 1504 ms | 1665 ms | 1764 ms |      0 |
 
 What the load showed, with before → after on the same machine and power state:
 

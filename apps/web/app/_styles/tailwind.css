@@ -1,5 +1,5 @@
 /* Tailwind setup shared by both utility entries: the public site's ((site)/site.utilities.css) and the member area's
-   (app/app/app.layer.css). Each emits only the theme variables its own utilities use. */
+   (app/(member)/app.layer.css). Each emits only the theme variables its own utilities use. */
 @import 'tailwindcss/theme.css' layer(theme);
 
 /* Plain :hover like the legacy CSS (Tailwind's default adds @media (hover: hover), which changes touch devices). */

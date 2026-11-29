@@ -14,12 +14,6 @@ import { useStore } from '@/components/app/Store';
 import { canFully } from '@fecpc/contracts';
 import { useConfirm } from '@/components/app/shared/PromptDialog';
 
-const mono = '[font:14px_ui-monospace,_Menlo,_monospace] text-dim';
-const btnBox = '[border:2px_solid_var(--line2)] py-0 px-4 min-h-[44px] cursor-pointer';
-const btnFont = '[font:500_14px_Inter,_Arial,_sans-serif]';
-const btn = `${btnFont} ${btnBox} [background:var(--panel)] text-ink`;
-const btnDark = `${btnFont} ${btnBox} [background:var(--ink)] text-on`;
-
 async function query<T>(body: Record<string, unknown>): Promise<T | null> {
   try {
     const res = await fetch('/api/alumni', {
@@ -36,13 +30,16 @@ async function query<T>(body: Record<string, unknown>): Promise<T | null> {
 function Progress({ solved, total }: Readonly<{ solved: number; total: number }>) {
   const pct = total > 0 ? Math.round((solved / total) * 100) : 0;
   return (
-    <div className="w-[240px]">
-      <div className={`m ${mono} mb-2`}>
-        {solved}/{total} solved
+    <div className="ln-prog">
+      <div className="ln-prog-t">
+        <span>
+          {solved}/{total} solved
+        </span>
+        <span className="dim">{pct}%</span>
       </div>
-      <div className="pb h-[8px] [background:var(--line)]">
-        <i className="block h-full [background:var(--ink)]" style={{ width: `${pct}%` }} />
-      </div>
+      <span className="shx-bar block">
+        <i style={{ width: `${pct}%`, background: 'var(--acc)' }} />
+      </span>
     </div>
   );
 }
@@ -51,7 +48,7 @@ function PrepSearchInput({
   value,
   onChange,
   label = 'Search interview prep',
-  placeholder = 'Search roadmaps, topics and problems',
+  placeholder = 'Roadmaps, topics and problems',
 }: Readonly<{
   value: string;
   onChange: (value: string) => void;
@@ -59,14 +56,29 @@ function PrepSearchInput({
   placeholder?: string;
 }>) {
   return (
-    <input
-      type="search"
-      aria-label={label}
-      placeholder={placeholder}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className="py-3 px-3.5 flex-1 [border:2px_solid_var(--line2)] [background:var(--panel)] [font:14px_Inter,_Arial,_sans-serif] min-h-[44px] text-ink"
-    />
+    <label className="shx-search prep-search">
+      <span className="sr">{label}</span>
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        aria-hidden
+      >
+        <circle cx="11" cy="11" r="7" />
+        <path d="M20 20l-4-4" />
+      </svg>
+      <input
+        type="search"
+        className="input"
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        data-save-ignore
+      />
+    </label>
   );
 }
 
@@ -77,8 +89,11 @@ export function PrepTab({
   onCountChange,
   onShowToast,
   kind = 'prep',
+  aside,
 }: {
   readonly kind?: RoadmapKind;
+  /** Shown beside the roadmap list (not inside an open roadmap). */
+  readonly aside?: React.ReactNode;
   readonly searchQuery?: string;
   readonly onSelectTopicParam?: (id: number | null) => void;
   readonly onCountChange?: (count: number) => void;
@@ -118,7 +133,7 @@ export function PrepTab({
     <PrepSearchInput
       value={prepSearch}
       onChange={setPrepSearch}
-      {...(learn && { label: 'Search the roadmap', placeholder: 'Search topics and problems' })}
+      {...(learn && { label: 'Find a topic', placeholder: 'Find a topic or problem' })}
     />
   );
   const [drawerTopic, setDrawerTopic] = useState<InterviewTopic | null>(null);
@@ -187,6 +202,7 @@ export function PrepTab({
   };
 
   const handleToggleProblem = async (problemId: number, currentlySolved: boolean) => {
+    if (topicProblems.find((p) => p.id === problemId)?.synced) return; // Codeforces decides those
     const diff = currentlySolved ? -1 : 1;
     setTopicProblems((prev) =>
       prev.map((p) => (p.id === problemId ? { ...p, solved: !currentlySolved } : p)),
@@ -287,37 +303,57 @@ export function PrepTab({
     <div className="prep-tab-view">
       {open ? (
         <div>
-          <div className="mb-4 flex gap-3">{search}</div>
           {!learn && (
             <button
               type="button"
-              className={`m ${mono} [background:none] [border:0] p-0 mb-4`}
+              className="ln-back"
               onClick={() => {
                 setOpenId(null);
                 setDrawerTopic(null);
               }}
             >
-              ← All roadmaps
+              ← All interview prep
             </button>
           )}
-          <div className="mb-5 flex gap-4 flex-wrap items-center">
-            <h2 className="m-0 text-[22px] flex-[1_1_auto]">{open.name}</h2>
-            <Progress solved={open.solvedCount} total={open.totalCount} />
+          <div className="shx-tools ln-tools">
+            {learn && roadmaps.length > 1 && (
+              <select
+                className="input shx-select ln-pick"
+                aria-label="Roadmap"
+                value={open.id}
+                onChange={(e) => {
+                  setOpenId(Number(e.target.value));
+                  setDrawerTopic(null);
+                }}
+                data-save-ignore
+              >
+                {roadmaps.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {search}
             {canManageRoadmaps && (
               <button
                 type="button"
                 onClick={() => void openEditor(open)}
                 disabled={topicsFor !== open.id || opening}
-                className={btn}
+                className="btn xs line"
               >
                 {opening ? 'Opening…' : 'Edit roadmap'}
               </button>
             )}
           </div>
+          <div className="ln-road">
+            <h2 className="ln-road-h">{open.name}</h2>
+            <Progress solved={open.solvedCount} total={open.totalCount} />
+          </div>
 
           {visibleTopics.length === 0 ? (
-            <div className="pn py-12 px-6 text-center">
-              <p className="m m-0">
+            <div className="shx-card strong text-center">
+              <p className="body dim">
                 {topicsFor !== open.id
                   ? 'Loading…'
                   : needle
@@ -336,63 +372,63 @@ export function PrepTab({
           )}
         </div>
       ) : learn ? (
-        <div className="pn py-12 px-6 text-center">
-          <p className="m mt-0 mx-0 mb-4">{!loaded ? 'Loading…' : 'No roadmap yet.'}</p>
+        <div className="shx-card strong text-center">
+          <p className="body dim mb-4">{!loaded ? 'Loading…' : 'No roadmap yet.'}</p>
           {loaded && canManageRoadmaps && (
-            <button type="button" onClick={() => setEditing(null)} className={btnDark}>
+            <button type="button" onClick={() => setEditing(null)} className="btn sm">
               + Create the roadmap
             </button>
           )}
         </div>
       ) : (
-        <div>
-          <div className="mb-4 flex gap-3 items-center">
-            {search}
-            {canManageRoadmaps && (
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className={`${btnDark} whitespace-nowrap`}
-              >
-                + Create roadmap
-              </button>
-            )}
+        <div className={aside ? 'ln-quiz' : undefined}>
+          <div className="ln-main">
+            <div className="shx-tools ln-tools">
+              {search}
+              {canManageRoadmaps && (
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="btn xs whitespace-nowrap"
+                >
+                  + Create roadmap
+                </button>
+              )}
+            </div>
+            <section className="shx-card strong flush">
+              {visibleRoadmaps.map((r, i) => (
+                <div key={r.id} className="ln-prep" style={{ animationDelay: `${i * 0.05}s` }}>
+                  <div className="min-w-0">
+                    <h3 className="ln-prep-t">
+                      <HighlightMatch text={r.name} query={prepSearch} />
+                    </h3>
+                    <p className="shx-mono mt-1">
+                      <HighlightMatch
+                        text={`${r.description ? `${r.description} · ` : ''}${r.topicCount} topics`}
+                        query={prepSearch}
+                      />
+                    </p>
+                  </div>
+                  <Progress solved={r.solvedCount} total={r.totalCount} />
+                  <button type="button" onClick={() => setOpenId(r.id)} className="btn xs line">
+                    Open roadmap →
+                  </button>
+                </div>
+              ))}
+              {visibleRoadmaps.length === 0 && (
+                <div className="shx-empty">
+                  <p>
+                    {!loaded
+                      ? 'Loading…'
+                      : needle
+                        ? `No roadmaps match “${prepSearch}”.`
+                        : 'No roadmaps yet.'}
+                  </p>
+                </div>
+              )}
+            </section>
           </div>
-
-          {visibleRoadmaps.map((r) => (
-            <div
-              key={r.id}
-              className="pn p-6 mb-4 flex gap-6 items-center flex-wrap [background:var(--panel)] [border:2px_solid_var(--line2)]"
-            >
-              <div className="flex-[1_1_240px] min-w-[240px]">
-                <h3 className="mt-0 mx-0 mb-1 text-[18px] font-bold">
-                  <HighlightMatch text={r.name} query={prepSearch} />
-                </h3>
-                <p className="t m-0 text-[14px] text-mut">
-                  <HighlightMatch
-                    text={`${r.description ? `${r.description} ` : ''}${r.topicCount} topics.`}
-                    query={prepSearch}
-                  />
-                </p>
-              </div>
-              <Progress solved={r.solvedCount} total={r.totalCount} />
-              <button
-                type="button"
-                onClick={() => setOpenId(r.id)}
-                className={`[font:600_14px_Inter,_Arial,_sans-serif] ${btnBox} [background:var(--panel)] text-ink`}
-              >
-                Open roadmap
-              </button>
-            </div>
-          ))}
-
-          {visibleRoadmaps.length === 0 && (
-            <div className="pn py-12 px-6 text-center">
-              <p className="m m-0">
-                {needle ? `No roadmaps match “${prepSearch}”.` : 'No roadmaps yet.'}
-              </p>
-            </div>
-          )}
+          {aside}
         </div>
       )}
 
@@ -400,6 +436,7 @@ export function PrepTab({
         <TopicDrawer
           roadmapName={open.name}
           topic={drawerTopic}
+          builtOn={topics.filter((t) => t.id === drawerTopic.parent_id).map((t) => t.name)}
           problems={topicProblems}
           canManage={canManageProblems}
           canEditLink={canManageRoadmaps}

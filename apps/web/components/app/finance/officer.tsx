@@ -1,5 +1,6 @@
 'use client';
 import { useMore } from '@/components/site/More';
+import { MessagesTab } from './Chat';
 // The officer side of Finance: verifying payments, filing and deciding expenses, the club fund.
 // Each tab appears only for roles whose capability allows it; the API enforces every decision again.
 import { useEffect, useState } from 'react';
@@ -30,7 +31,7 @@ export function officerTabs(role: Who): string[] {
   const verify = can(role, 'payments.verify'),
     approve = can(role, 'expense.approve');
   return [
-    ...(verify ? ['Payments'] : []),
+    ...(verify ? ['Payments', 'Messages'] : []),
     ...(verify || approve ? ['Member dues'] : []),
     ...(isCommittee(role) ? ['My requests'] : []),
     ...(approve ? ['Expenses'] : []),
@@ -55,6 +56,7 @@ function download(name: string, rows: unknown[][]) {
 
 export function OfficerPanel({ tab }: { tab: string }) {
   if (tab === 'Payments') return <Payments />;
+  if (tab === 'Messages') return <MessagesTab />;
   if (tab === 'Member dues') return <MemberDues />;
   if (tab === 'My requests') return <MyRequests />;
   if (tab === 'Expenses') return <Expenses />;

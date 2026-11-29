@@ -1,5 +1,5 @@
 /* Root stylesheet, on every page: layer order and the legacy base (tokens, themes, reset). No Preflight.
    Utilities come from each section's own sheet, so no page downloads them twice: the public site's
-   ((site)/site.utilities.css) and the member area's (app/app/app.layer.css). See docs/tailwind-migration.md. */
+   ((site)/site.utilities.css) and the member area's (app/(member)/app.layer.css). See docs/tailwind-migration.md. */
 @layer theme, base, components, utilities;
 @import './_styles/base.css' layer(components);

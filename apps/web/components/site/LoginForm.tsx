@@ -17,7 +17,7 @@ export default function LoginForm({ invite, error }: { invite?: string; error?: 
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(invite ? { token: invite, password: d.password } : d),
       });
-      if (res.ok) return void (location.href = '/app');
+      if (res.ok) return void (location.href = '/today');
       setErr((await res.json()).error ?? 'That did not work. Try again.');
     } catch {
       setErr('You seem to be offline. Try again.');

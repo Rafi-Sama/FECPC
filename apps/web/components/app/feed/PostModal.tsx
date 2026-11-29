@@ -1,4 +1,5 @@
 'use client';
+import { useOpenProfile } from '@/components/app/shared/ProfileProvider';
 import { usePrompt, useConfirm } from '@/components/app/shared/PromptDialog';
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '@/components/app/Store';
@@ -30,6 +31,7 @@ export function PostModal({
   onVote: (postId: number, value: 1 | -1) => Promise<void>;
   onMutated: () => void;
 }) {
+  const openProfile = useOpenProfile();
   const sure = useConfirm();
   const { me, act } = useStore();
   const ask = usePrompt();
@@ -237,7 +239,12 @@ export function PostModal({
               <div
                 className={`cm-side-box [border:1px_solid_var(--line2)] p-4 flex gap-3 ${cmSideBox}`}
               >
-                <div className="row [--g:12px] flex-nowrap">
+                <button
+                  type="button"
+                  onClick={(e) => openProfile(detail.user_id, e.currentTarget)}
+                  className="row [--g:12px] flex-nowrap cm-author-link"
+                  aria-label={`Open ${detail.author_name}'s profile`}
+                >
                   <TierAvatar
                     name={detail.author_name}
                     solved={detail.author_solved}
@@ -250,7 +257,7 @@ export function PostModal({
                       {rankFor(detail.author_rating).title} · {detail.author_rating}
                     </div>
                   </div>
-                </div>
+                </button>
                 <div>
                   <div className={`${kvRow} ${cmKv}`}>
                     <span>Problems solved</span>

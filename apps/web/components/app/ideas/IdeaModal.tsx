@@ -1,4 +1,5 @@
 'use client';
+import { useOpenProfile } from '@/components/app/shared/ProfileProvider';
 import { useCallback, useEffect, useState } from 'react';
 import { SaveForm } from '@/components/app/SaveBar';
 import { useStore } from '@/components/app/Store';
@@ -30,6 +31,7 @@ export function IdeaModal({
   onMutated: () => void;
   onManage?: () => void;
 }) {
+  const openProfile = useOpenProfile();
   const sure = useConfirm();
   const { s, me, act } = useStore();
   const [detail, setDetail] = useState<IdeaDetail | null>(null);
@@ -178,17 +180,24 @@ export function IdeaModal({
                   <div
                     className={`cm-idea-meta flex items-center max-[521px]:gap-2 ${cmIdeaMeta} gap-[8px_12px] [&_.avatar-ring]:[background:var(--bg)] [&&]:m-0 [&&]:[color:var(--dim)]`}
                   >
-                    <AvatarRing
-                      name={detail.author_name}
-                      avatarUrl={detail.author_avatar}
-                      size={36}
-                      ringWidth={2}
-                      ringOffset={2}
-                      rank={rankFor(detail.author_rating)}
-                    />
-                    <span className="cm-idea-author [&_.avatar-ring]:[background:var(--panel)] inline-flex items-center gap-2 min-w-0 text-ink text-[13px]">
-                      <TierName name={detail.author_name} solved={detail.author_solved} />
-                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => openProfile(detail.user_id, e.currentTarget)}
+                      className="cm-author-link inline-flex items-center gap-2.5 min-w-0"
+                      aria-label={`Open ${detail.author_name}'s profile`}
+                    >
+                      <AvatarRing
+                        name={detail.author_name}
+                        avatarUrl={detail.author_avatar}
+                        size={36}
+                        ringWidth={2}
+                        ringOffset={2}
+                        rank={rankFor(detail.author_rating)}
+                      />
+                      <span className="cm-idea-author inline-flex items-center gap-2 min-w-0 text-ink text-[13px]">
+                        <TierName name={detail.author_name} solved={detail.author_solved} />
+                      </span>
+                    </button>
                     <span className="[color:var(--dim)] text-[12px]">
                       {relTime(detail.created_at)}
                     </span>

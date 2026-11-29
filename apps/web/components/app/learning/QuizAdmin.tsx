@@ -13,6 +13,7 @@ export function QuizAdmin() {
   const [questionText, setQuestionText] = useState('');
   const [options, setOptions] = useState<[string, string, string, string]>(['', '', '', '']);
   const [correctIndex, setCorrectIndex] = useState(0);
+  const [why, setWhy] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -39,9 +40,11 @@ export function QuizAdmin() {
       question: trimmedQ,
       options: trimmedOpts,
       answer: correctIndex,
+      why: why.trim(),
     });
     setSubmitting(false);
     if (!ok) return;
+    setWhy('');
     setQuestionText('');
     setOptions(['', '', '', '']);
     setCorrectIndex(0);
@@ -50,8 +53,6 @@ export function QuizAdmin() {
 
   return (
     <div className="flex flex-col gap-6 w-full">
-      <p className="text-[14px] [color:var(--dim)] mt-[4px]">Members get five a day.</p>
-
       {/* 1. Bulk import panel */}
       <BulkImportPanel />
 
@@ -118,6 +119,18 @@ export function QuizAdmin() {
               <option value={2}>Option C</option>
               <option value={3}>Option D</option>
             </select>
+          </div>
+
+          <div className="form-group mt-3.5">
+            <label htmlFor="one-why">Explanation (optional, shown after answering)</label>
+            <textarea
+              id="one-why"
+              rows={2}
+              maxLength={300}
+              placeholder="e.g. Each step halves the search range."
+              value={why}
+              onChange={(e) => setWhy(e.target.value)}
+            />
           </div>
 
           <div className="mt-4.5">

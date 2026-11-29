@@ -62,7 +62,7 @@ export function EventAdmin({ e, reload }: { e: EventDetail; reload: () => void }
       ))
     )
       return;
-    if (await act('eventDelete', { id: e.id })) router.push('/app/events');
+    if (await act('eventDelete', { id: e.id })) router.push('/club/events');
   };
 
   const kinds: [string, string][] = [
@@ -150,7 +150,7 @@ export function EventAdmin({ e, reload }: { e: EventDetail; reload: () => void }
         <Link
           className="eb"
           style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}
-          href={`/app/events/new?copy=${e.id}`}
+          href={`/club/events/new?copy=${e.id}`}
         >
           Run again as a new event
         </Link>

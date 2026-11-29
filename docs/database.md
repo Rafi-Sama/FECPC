@@ -37,42 +37,43 @@ and extra columns on existing tables.
 
 ### Member activity
 
-| Table                                  | Purpose                                                                 | FK                 |
-| -------------------------------------- | ----------------------------------------------------------------------- | ------------------ |
-| `reactions`                            | Kudos on posts, ideas and other items (`target` keys)                   | users              |
-| `votes`                                | Poll votes and event-feedback ratings                                   | users              |
-| `club_events`                          | Events, with registration method, approval and custom questions         | users              |
-| `event_roles`                          | Volunteer and other roles an event recruits for                         | club_events        |
-| `event_entries`                        | Platform registrations and role applications (status, answers, place)   | club_events, users |
-| `event_feedback`                       | One rating per member per completed event                               | club_events, users |
-| `cert_templates`, `event_certificates` | Certificate HTML templates per kind; issued certificates by email       | club_events        |
-| `attendance`                           | Event check-ins and volunteer-shift sign-ups (`vol:` keys)              | users              |
-| `messages`                             | Anonymous suggestions (no sender stored) and event feedback             | users              |
-| `pings`                                | ICPC team invites (`kind = 'invite'`, `ref = team:<id>`)                | users              |
-| `icpc_invites` | History of team invitations: open, accepted, declined, withdrawn, or closed when the member joined another team | users |
-| `club`                                 | Shared switches and values (`flag:` and `kv:` keys) changed by officers | users              |
-| `xp_snapshot`, `xp_history` | A member's XP by source as last seen, and every change to it since (by source, with a `start` line for XP from before history, and `rate` lines when the Super Admin changes amounts). Written when the member's state loads | users |
-| `milestones`                           | Crossed Codeforces ranks, solved thresholds and streaks                 | users              |
-| `post_roles`                           | Which existing roles each club post grants; edited by the Super Admin   | —                  |
-| `milestone_kudos`                      | Kudos on milestones (permanent)                                         | milestones, users  |
+| Table                                  | Purpose                                                                                                                                                                                                                      | FK                 |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `reactions`                            | Kudos on posts, ideas and other items (`target` keys)                                                                                                                                                                        | users              |
+| `votes`                                | Poll votes and event-feedback ratings                                                                                                                                                                                        | users              |
+| `club_events`                          | Events, with registration method, approval and custom questions                                                                                                                                                              | users              |
+| `event_roles`                          | Volunteer and other roles an event recruits for                                                                                                                                                                              | club_events        |
+| `event_entries`                        | Platform registrations and role applications (status, answers, place)                                                                                                                                                        | club_events, users |
+| `event_feedback`                       | One rating per member per completed event                                                                                                                                                                                    | club_events, users |
+| `cert_templates`, `event_certificates` | Certificate HTML templates per kind; issued certificates by email                                                                                                                                                            | club_events        |
+| `attendance`                           | Event check-ins and volunteer-shift sign-ups (`vol:` keys)                                                                                                                                                                   | users              |
+| `messages`                             | Anonymous suggestions (no sender stored) and event feedback                                                                                                                                                                  | users              |
+| `pings`                                | ICPC team invites (`kind = 'invite'`, `ref = team:<id>`)                                                                                                                                                                     | users              |
+| `icpc_invites`                         | History of team invitations: open, accepted, declined, withdrawn, or closed when the member joined another team                                                                                                              | users              |
+| `club`                                 | Shared switches and values (`flag:` and `kv:` keys) changed by officers                                                                                                                                                      | users              |
+| `xp_snapshot`, `xp_history`            | A member's XP by source as last seen, and every change to it since (by source, with a `start` line for XP from before history, and `rate` lines when the Super Admin changes amounts). Written when the member's state loads | users              |
+| `milestones`                           | Crossed Codeforces ranks, solved thresholds and streaks                                                                                                                                                                      | users              |
+| `post_roles`                           | Which existing roles each club post grants; edited by the Super Admin                                                                                                                                                        | —                  |
+| `milestone_kudos`                      | Kudos on milestones (permanent)                                                                                                                                                                                              | milestones, users  |
 
 ### Money
 
-| Table                         | Purpose                                                                                 | FK               |
-| ----------------------------- | --------------------------------------------------------------------------------------- | ---------------- |
-| `payments`                    | Submitted bKash/Nagad payments and their decisions; one live payment per transaction ID | users            |
-| `expenses`                    | Expense requests and decisions                                                          | users            |
-| `decisions`                   | Older officer decisions by kind and id (no longer written for waivers)                  | users            |
-| `waiver_requests`             | Old waiver requests; no longer written. A `waived` row still settles its invoice        | users            |
-| `committee_tasks`             | Ops board tasks: assignee, due date, column                                             | users            |
-| `learning_courses`            | Course links on `/app/courses`                                                          | users            |
-| `learning_quiz_questions`     | The quiz bank: question, four options, the right one                                    | users            |
-| `learning_quiz_daily_picks`   | The day's five questions (Asia/Dhaka date), picked on the day's first state load        | questions        |
-| `learning_quiz_answers`       | One answer per member, day and question                                                 | users, questions |
-| `documents`                   | Committee document links (Ops → Documents): title, description, link, who added it      | users            |
-| `meetings`, `meeting_actions` | Committee meetings with agenda, and their action items                                  | users            |
-| `inventory`                   | Club equipment and who holds it                                                         | users            |
-| `budgets`                     | Event budgets: plan, and spending from before the ledger (`spent_before`)               | —                |
+| Table                         | Purpose                                                                                                      | FK               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------- |
+| `payments`                    | Submitted bKash/Nagad payments and their decisions; one live payment per transaction ID                      | users            |
+| `expenses`                    | Expense requests and decisions                                                                               | users            |
+| `finance_messages`            | A member's thread with the treasurer: `member`, `from_user`, `body`, `read_at` (when the other side read it) | users            |
+| `decisions`                   | Older officer decisions by kind and id (no longer written for waivers)                                       | users            |
+| `waiver_requests`             | Old waiver requests; no longer written. A `waived` row still settles its invoice                             | users            |
+| `committee_tasks`             | Ops board tasks: assignee, due date, column                                                                  | users            |
+| `learning_courses`            | Course links on `/train/learn/courses`                                                                       | users            |
+| `learning_quiz_questions`     | The quiz bank: question, four options, the right one                                                         | users            |
+| `learning_quiz_daily_picks`   | The day's five questions (Asia/Dhaka date), picked on the day's first state load                             | questions        |
+| `learning_quiz_answers`       | One answer per member, day and question                                                                      | users, questions |
+| `documents`                   | Committee document links (Ops → Documents): title, description, link, who added it                           | users            |
+| `meetings`, `meeting_actions` | Committee meetings with agenda, and their action items                                                       | users            |
+| `inventory`                   | Club equipment and who holds it                                                                              | users            |
+| `budgets`                     | Event budgets: plan, and spending from before the ledger (`spent_before`)                                    | —                |
 
 Invoices, the fund's opening balance and accounts are placeholder content
 (`packages/content/src/member-area.ts`, `apps/api/src/modules/member-area/office-data.ts`). The fund balance and

@@ -32,7 +32,7 @@ Vercel) run inside the web app's functions with no address of its own.
 
 ## How a member-area request flows
 
-Take "mark problem 71A solved" on `/app/sheets`:
+Take "mark problem 71A solved" on `/train/sheets`:
 
 1. **Browser.** `useStore().act('toggle', { list: 'solved', id: '71A' })` (`components/app/Store.tsx`) sends
    `POST /api/act` with `{ type: 'toggle', list: 'solved', id: '71A' }`.
@@ -55,7 +55,7 @@ Reads that need paging or search (feed, ideas, members, alumni, jobs, prep, blog
 `POST /api/{community,members,alumni}` with `{ action, ...args }` → `POST /v1/queries/:area` → the functions
 in `modules/member-area/queries.ts`. Each of those checks its own permissions too.
 
-Server components (the `/app` layout and the admin and ops gates) get the same state through
+Server components (the `/today` layout and the admin and ops gates) get the same state through
 `serverState()` in `apps/web/lib/api.ts`. The page gates only _hide_ pages; the API enforces every action
 again.
 

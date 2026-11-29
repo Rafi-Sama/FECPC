@@ -6,12 +6,28 @@ Before using a Next API, read the bundled guide in `apps/web/node_modules/next/d
 
 ## Routes
 
-| Group               | Folder                                               | Notes                                                                                                                                                                                 |
-| ------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public site         | `app/(site)/`                                        | The `(site)` route group adds no URL segment. Shared `layout.tsx` (Nav, Footer) and `site.css`. Content comes from `@fecpc/content/site`.                                             |
-| Member area         | `app/app/`                                           | Everything under `/app`. `layout.tsx` loads `AppState` on the server (`serverState()`) and redirects to `/login` without a session. Then `StoreProvider` and `Shell` wrap every page. |
-| Admin and ops gates | `app/app/admin/layout.tsx`, `app/app/ops/layout.tsx` | Answer 404 unless `isAdmin` / `isCommittee`. They hide pages only; the API enforces each action.                                                                                      |
-| Route handlers      | `app/api/`                                           | One-line `proxy()` calls to the API, plus the read-only `/api/cf/[handle]` and `/api/vjudge`. See [API reference](api-reference.md).                                                  |
+| Group               | Folder                                                                       | Notes                                                                                                                                                                                                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public site         | `app/(site)/`                                                                | The `(site)` route group adds no URL segment. Shared `layout.tsx` (Nav, Footer) and `site.css`. Content comes from `@fecpc/content/site`.                                                                                                                              |
+| Member area         | `app/(member)/`                                                              | Every signed-in page (`/today`, `/train/…`, `/play/…`, `/club/…`, `/run/…`, `/inbox`, `/profile`, `/xp`). `layout.tsx` loads `AppState` on the server (`serverState()`) and redirects to `/login` without a session. Then `StoreProvider` and `Shell` wrap every page. |
+| Admin and ops gates | `app/(member)/run/admin/layout.tsx`, `app/(member)/run/workspace/layout.tsx` | Answer 404 unless `isAdmin` / `isCommittee`. They hide pages only; the API enforces each action.                                                                                                                                                                       |
+| Route handlers      | `app/api/`                                                                   | One-line `proxy()` calls to the API, plus the read-only `/api/cf/[handle]` and `/api/vjudge`. See [API reference](api-reference.md).                                                                                                                                   |
+
+### Member URLs and tabs
+
+- A sidebar page lives under its group: `/train/sheets`, `/play/arena`, `/club/alumni`, `/run/admin`. Today, Inbox,
+  Profile and XP are `/today`, `/inbox`, `/profile`, `/xp`.
+- Every tab is a path segment under its page, named after the tab (`/club/alumni/jobs`, `/run/admin/audit-log`). The
+  first tab is the page's own path. Read and switch it with `useTab(base, { Label: 'slug', … })` (`lib/useTab.ts`).
+  Switching uses `history.pushState`, so nothing reloads. Each tab also has a folder whose `page.tsx` re-exports the
+  page (`export { default } from '../page'`), so its URL loads directly. A new tab needs both.
+- A tab a role can't open falls back to the first tab when reached by URL. The API still refuses the action.
+- Things with their own page get an id route: `/club/events/[id]`, `/club/wiki/[page]`, `/club/alumni/jobs/[id]`,
+  `/club/alumni/blogs/[slug]`. Pop-ups (profiles, posts, announcements) stay query parameters.
+- `proxy.ts` runs first. It redirects old `/app/...` links (`lib/routes.ts`, `legacyPath`) and sends a signed-in
+  visitor from `/` to `/today`. A visitor without a session cookie who asks for any non-public path goes to `/login`,
+  whether the path exists or not, so member routes can't be found from outside. Public paths are listed in
+  `lib/routes.ts` (`isPublic`); a new public page must be added there.
 
 Most member pages are client components (`'use client'`) that read the store. `contests/page.tsx` is a server
 component that fetches the Codeforces contest list (`lib/cf.ts`) and passes it to `contests/client.tsx`.
@@ -72,7 +88,7 @@ components/
 
 - Tailwind CSS v4 (`@tailwindcss/postcss`), being adopted step by step; see [Tailwind migration](tailwind-migration.md).
   Each section builds its own utilities: `app/(site)/site.utilities.css` from what the public pages render, and
-  `app/app/app.layer.css` from the rest, so a public page never downloads the member area's utilities and a member
+  `app/(member)/app.layer.css` from the rest, so a public page never downloads the member area's utilities and a member
   page gets each utility once. Both import `app/_styles/tailwind.css` (theme, custom variants and the token mapping,
   so `text-dim`, `bg-panel`, `border-line`, `font-label`, … follow the active theme). `app/globals.css`, on every
   page, holds only the layer order and `base.css`; no Preflight. Utilities override all legacy CSS.
@@ -80,7 +96,7 @@ components/
   (`.btn`, `.panel`, `.tbl`, `.list`, `.pill`, `.bento`, `.stack`, `.row`, `.meter`, …). Five theme classes (`t-a`
   Phosphor Terminal, `t-b` Monolith Dither, `t-c` Insert Coin, `t-d` Signal / Life, `t-e` Blueprint) set the
   tokens, and the primitives read them. The member area uses `b` (light) and `d` (dark); Arena keeps its arcade skin.
-- `app/(site)/site.css` styles the public site, and `app/app/app.css` the member area. Both load through
+- `app/(site)/site.css` styles the public site, and `app/(member)/app.css` the member area. Both load through
   `*.layer.css` wrappers that put them in `@layer components`.
 - Fonts come from `next/font/google`: Space Grotesk (text), JetBrains Mono (numbers, code), and VT323,
   Silkscreen and Press Start 2P (pixel display). Pixel fonts are for display only. Body text is never set
@@ -102,10 +118,10 @@ components/
 A new screen is built from the section it lives in, not from generic boxes. Before writing markup, open the
 neighbouring screen and reuse its pieces:
 
-| Section | Stat row | Section box | Table | Status | Filters / search |
-| ------- | -------- | ----------- | ----- | ------ | ---------------- |
-| Finance | `.finance-stats` (one strip, cells split by rules) | `financePanel` (`finance/officer.tsx`) | `.finance-table` | `.finance-tag` (`ok`, `pending`, `rejected`, `due`) | `.finance-tabs`, `.finance-tools` |
-| Other member pages | `.bento` with `.panel` cells | `.panel` | `.tbl` or `.list` | `.pill` (`ok`, `warn`, `bad`) | `Tabs` from `Shell` |
+| Section            | Stat row                                           | Section box                            | Table             | Status                                              | Filters / search                  |
+| ------------------ | -------------------------------------------------- | -------------------------------------- | ----------------- | --------------------------------------------------- | --------------------------------- |
+| Finance            | `.finance-stats` (one strip, cells split by rules) | `financePanel` (`finance/officer.tsx`) | `.finance-table`  | `.finance-tag` (`ok`, `pending`, `rejected`, `due`) | `.finance-tabs`, `.finance-tools` |
+| Other member pages | `.bento` with `.panel` cells                       | `.panel`                               | `.tbl` or `.list` | `.pill` (`ok`, `warn`, `bad`)                       | `Tabs` from `Shell`               |
 
 - **One stat row, not a grid of boxes.** Stats sit in the section's strip; each cell is label, number, one short
   line of context. Never five separate bordered boxes that wrap 3 + 2.

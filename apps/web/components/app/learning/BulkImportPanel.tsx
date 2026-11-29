@@ -4,8 +4,9 @@ import { stripJsonComments } from '@/lib/learning.ts';
 import { useStore } from '@/components/app/Store';
 
 const EXAMPLE_JSON = `[
-  // Each question needs: q, options (exactly 4) and answer (0-3 = position of the correct option, starting at 0)
-  {"q":"What is the time complexity of binary search?","options":["O(n)","O(log n)","O(n log n)","O(1)"],"answer":1},
+  // Each question needs: q, options (exactly 4) and answer (0-3 = position of the correct option, starting at 0).
+  // "why" is optional: shown to members once they have answered (up to 300 characters).
+  {"q":"What is the time complexity of binary search?","options":["O(n)","O(log n)","O(n log n)","O(1)"],"answer":1,"why":"Each step halves the range."},
   /* add as many questions as you need, separated by commas */
   {"q":"Which structure does BFS use?","options":["Stack","Queue","Heap","Set"],"answer":1}
 ]`;

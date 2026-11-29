@@ -484,7 +484,7 @@ export function BlogsTab({
                 <button
                   type="button"
                   className="btn py-0 px-4.5 [font:600_13px_Inter,_Arial,_sans-serif] [border:2px_solid_var(--line2)] [background:var(--ink)] text-on min-h-[44px] cursor-pointer w-full"
-                  onClick={() => router.push('/app/community?tab=feed')}
+                  onClick={() => router.push('/club/community')}
                 >
                   Write in community feed →
                 </button>
@@ -493,7 +493,7 @@ export function BlogsTab({
               <button
                 type="button"
                 className={blogAction}
-                onClick={() => router.push('/app/community?tab=feed')}
+                onClick={() => router.push('/club/community')}
               >
                 Write a post →
               </button>

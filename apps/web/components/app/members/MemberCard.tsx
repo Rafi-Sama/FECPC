@@ -10,11 +10,14 @@ import { KudosButton } from '@/components/app/shared/Kudos';
 
 export function MemberCard({
   member,
+  index = 0,
   onOpen,
   onMutated,
   highlightQuery,
 }: {
   member: MemberSummary;
+  /** Position in its page, for the staggered entry. */
+  index?: number;
   onOpen: (id: string, trigger?: HTMLElement | null) => void;
   onMutated?: () => void;
   highlightQuery?: string;
@@ -37,6 +40,7 @@ export function MemberCard({
         {
           '--rank-color': rank.color,
           '--rank-hover-color': rank.hoverColor,
+          '--i': index,
         } as CSSProperties
       }
       onClick={(e) => onOpen(member.id, e.currentTarget)}
@@ -47,10 +51,7 @@ export function MemberCard({
         }
       }}
     >
-      <i
-        className="absolute left-0 top-0 bottom-0 w-1 [background:var(--rank-color,#b0b0b0)] [transition:background_120ms_ease] pointer-events-none [.member-card:hover_&]:[background:var(--rank-hover-color,var(--rank-color,#949494))]"
-        aria-hidden
-      />
+      <i className="member-card__edge" aria-hidden />
 
       <div className="[display:grid] grid-cols-[auto_minmax(0,1fr)_auto] gap-3 items-center">
         <AvatarRing
@@ -117,12 +118,19 @@ export function MemberCard({
       </div>
 
       {member.skills.length > 0 && (
-        <div className="flex items-center gap-1.5 flex-wrap overflow-hidden [&_.tag]:py-[3px] [&_.tag]:px-[7px] [&_.tag]:cursor-default [&_.tag]:text-[12px]">
-          {member.skills.map((skill) => (
-            <span key={skill} className="tag">
+        <div
+          className="member-card__tags [&_.tag]:py-[3px] [&_.tag]:px-[7px] [&_.tag]:cursor-default [&_.tag]:text-[12px]"
+          title={member.skills.join(', ')}
+        >
+          {member.skills.slice(0, 3).map((skill) => (
+            // longer skills give up more room, so short ones like "C++20" stay whole
+            <span key={skill} className="tag" style={{ flexShrink: skill.length }}>
               <HighlightMatch text={skill} query={highlightQuery} />
             </span>
           ))}
+          {member.skills.length > 3 && (
+            <span className="tag member-card__more">+{member.skills.length - 3}</span>
+          )}
         </div>
       )}
     </li>

@@ -9,8 +9,8 @@ Running log of the move from hand-written CSS to Tailwind CSS v4 in `apps/web`. 
 | ------------------------------------------------ | ------------------------------ |
 | `app/globals.css` (tokens, 5 themes, primitives) | 1,269 lines                    |
 | `app/(site)/site.css`                            | 1,411 lines                    |
-| `app/app/app.css`                                | 15,245 lines, 151 `!important` |
-| `app/app/alumni-cards.css`                       | 2,025 lines                    |
+| `app/(member)/app.css`                           | 15,245 lines, 151 `!important` |
+| `app/(member)/alumni-cards.css`                  | 2,025 lines                    |
 | `components/app/learning/learning.css`           | 400 lines                      |
 | Inline `style={{…}}` in TSX                      | 1,254                          |
 | TSX files / pages                                | 140 / 37                       |
@@ -59,7 +59,7 @@ Running log of the move from hand-written CSS to Tailwind CSS v4 in `apps/web`. 
 Most CSS lives as utilities in the TSX. The CSS files keep only what utilities can't express or shouldn't repeat:
 
 - `_styles/tailwind.css`: theme tokens and custom variants, shared by the two utility entries
-  (`(site)/site.utilities.css` for the public site, `app/app/app.layer.css` for the member area).
+  (`(site)/site.utilities.css` for the public site, `app/(member)/app.layer.css` for the member area).
 - `_styles/base.css`: reset, the five theme token sets, `@keyframes`, and the design-system primitives used all over
   (`.btn`, `.panel`, `.tbl`, `.pill`, `.input`, …). A primitive reused in many places stays one named class, so a
   change is one edit.
@@ -167,8 +167,8 @@ noise measured by running the baseline twice.
   - Ancestry is a render graph: imports, JSX nesting, `children` and JSX props passed into wrappers, layouts, and the
     call sites of a component (for `.x > div` on a component's root element). Class combinations come from the
     `className` expression (`a ? 'x' : 'y'` never yields both), including module consts.
-  - Stylesheet scope matters: `app.css` and `alumni-cards.css` load only under `app/app`, `site.css` under `(site)`
-    and `app/app`, `learning.css` only on courses and quiz. A rule that is loaded on only some pages rendering an
+  - Stylesheet scope matters: `app.css` and `alumni-cards.css` load only under `app/(member)`, `site.css` under `(site)`
+    and `app/(member)`, `learning.css` only on courses and quiz. A rule that is loaded on only some pages rendering an
     element is not moved.
   - Order is checked against Tailwind's real output (compiled, not guessed): when Tailwind would order two utilities
     differently from the legacy cascade, the legacy winner gets a specificity bump (`[&&]:`), up to three times.
@@ -203,7 +203,7 @@ noise measured by running the baseline twice.
 - **Phase 4 (load only what a page uses).** A Lighthouse re-run showed the migration had slowed the public pages
   (FCP 0.9 s → 1.2–1.5 s): one utilities sheet for the whole app (37 KB gzip) loaded on every public page.
   - Utilities are now built per section. `(site)/site.utilities.css` scans only what the public pages render;
-    `app/app/app.layer.css` scans everything else and is complete on its own for the member area. `globals.css` keeps
+    `app/(member)/app.layer.css` scans everything else and is complete on its own for the member area. `globals.css` keeps
     only the layer order and `base.css`. Tailwind emits only the theme variables a sheet's utilities use, so both
     entries import `_styles/tailwind.css` (not `@reference`).
   - CSS per page (gzip): public 38.5 KB → 15.6 KB; member 60.2 KB → 57.3 KB.

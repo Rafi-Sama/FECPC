@@ -12,7 +12,10 @@ export function KudosButton({
   disabled,
   title,
   label = 'Kudos',
+  icon = false,
 }: {
+  /** Just the heart in a small square (milestone rows); the label stays for screen readers. */
+  icon?: boolean;
   given: boolean;
   /** Resolves false when the server refused; the button then returns to its unpressed state. */
   onGive: () => Promise<boolean | void> | void;
@@ -34,7 +37,7 @@ export function KudosButton({
     <span className="kudos-wrap">
       <button
         type="button"
-        className={`btn ${size} kudos${on ? '' : ' line'}`}
+        className={icon ? `kudo-icon${on ? ' on' : ''}` : `btn ${size} kudos${on ? '' : ' line'}`}
         aria-pressed={on}
         aria-label={on ? `${label}: given` : label}
         title={title}
@@ -68,7 +71,7 @@ export function KudosButton({
             strokeWidth="1.5"
           />
         </svg>
-        Kudos
+        {!icon && 'Kudos'}
       </button>
       {burst > 0 && (
         <span key={burst} className="kudos__xp" aria-hidden>

@@ -50,6 +50,12 @@ export const matrix = {
     president: Y,
     super_admin: Y,
   },
+  'wiki.edit': {
+    label: 'Edit wiki pages, review wiki suggestions',
+    secretary: Y,
+    president: Y,
+    super_admin: Y,
+  },
   'payments.verify': {
     label: 'Verify member payments',
     treasurer: Y,

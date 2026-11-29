@@ -1,4 +1,5 @@
 'use client';
+import { ProfileLink } from '@/components/app/shared/ProfileProvider';
 import { usePrompt, useConfirm } from '@/components/app/shared/PromptDialog';
 import { SaveForm } from '@/components/app/SaveBar';
 import { useState } from 'react';
@@ -91,9 +92,13 @@ function Accounts() {
                 <tr key={m.id}>
                   <td>
                     <span className="row [--g:10px] flex-nowrap">
-                      <MemberFace url={m.avatar_url} name={m.name} size={28} />
+                      <ProfileLink id={m.id} name={m.name}>
+                        <MemberFace url={m.avatar_url} name={m.name} size={28} />
+                      </ProfileLink>
                       <span>
-                        <strong>{m.name}</strong>
+                        <ProfileLink id={m.id} name={m.name}>
+                          <strong>{m.name}</strong>
+                        </ProfileLink>
                         <br />
                         <span className="label">
                           @{m.handle}

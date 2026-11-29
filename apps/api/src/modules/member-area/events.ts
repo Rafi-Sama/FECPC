@@ -232,7 +232,7 @@ async function approvalMails(
         date,
         venue: e.place || 'to be announced',
         role: r.role ?? '',
-        link: `${site}/app/events/${e.id}`,
+        link: `${site}/club/events/${e.id}`,
         club: MAIL_CLUB,
       }),
     });
@@ -713,7 +713,15 @@ const EVENT = (
   (select coalesce(json_agg(json_build_object('id', r.id, 'title', r.title, 'about', ${list ? `''` : 'r.about'}, 'mode', r.mode, 'formUrl', r.form_url,
      'approval', r.approval, 'fields', ${list ? `'[]'::jsonb` : 'r.fields'}${admin ? `, 'counts', (select coalesce(json_object_agg(status, n), '{}') from (select status, count(*)::int n from event_entries x where x.role_id = r.id group by 1) s)` : ''}) order by r.id), '[]')
    from event_roles r where r.event_id = e.id) roles,
-  (select coalesce(json_agg(${ENTRY(false)} order by x.id), '[]') from event_entries x where x.event_id = e.id and x.user_id = $1) mine
+  (select coalesce(json_agg(${ENTRY(false)} order by x.id), '[]') from event_entries x where x.event_id = e.id and x.user_id = $1) mine${
+    list
+      ? `,
+  (select coalesce(json_agg(g), '[]') from (select x.user_id id, split_part(u.name, ' ', 1) "name" from event_entries x
+     join users u on u.id = x.user_id where x.event_id = e.id and x.role_id is null and x.status in ('pending','approved')
+     order by x.id limit 3) g) going,
+  (select count(*)::int from attendance where key = e.id) arrived`
+      : ''
+  }
 from club_events e`;
 
 /** The member area's event reads, `{ action, ...args }`. */

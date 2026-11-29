@@ -35,12 +35,13 @@ const question = (v: unknown, n = '') => {
     question: line(o.question, 1, 200, `${n}The question`),
     options: options.map((x, k) => line(x, 1, 200, `${n}Option ${'ABCD'[k]}`)),
     answer: index(o.answer, `${n}The answer`),
+    why: line(o.why ?? '', 0, 300, `${n}The explanation`),
   };
 };
 const insertQuestion = (c: Db, a: Actor, q: ReturnType<typeof question>) =>
   c.query(
-    `insert into learning_quiz_questions (question, options, correct_index, created_by) values ($1, $2, $3, $4)`,
-    [q.question, JSON.stringify(q.options), q.answer, a.id],
+    `insert into learning_quiz_questions (question, options, correct_index, explanation, created_by) values ($1, $2, $3, $4, $5)`,
+    [q.question, JSON.stringify(q.options), q.answer, q.why, a.id],
   );
 
 export const learningHandlers: Record<string, Handler> = {
@@ -105,7 +106,7 @@ export const learningHandlers: Record<string, Handler> = {
     const qs = list.map((x, k) => {
       const o = (x && typeof x === 'object' ? x : {}) as In;
       return question(
-        { question: o.q, options: o.options, answer: o.answer },
+        { question: o.q, options: o.options, answer: o.answer, why: o.why },
         `Question #${k + 1}: `,
       );
     });
@@ -116,8 +117,8 @@ export const learningHandlers: Record<string, Handler> = {
     curator(a);
     const q = question(i);
     const r = await c.query(
-      `update learning_quiz_questions set question = $2, options = $3, correct_index = $4, updated_at = now() where id = $1`,
-      [uuid(i.id, 'question'), q.question, JSON.stringify(q.options), q.answer],
+      `update learning_quiz_questions set question = $2, options = $3, correct_index = $4, explanation = $5, updated_at = now() where id = $1`,
+      [uuid(i.id, 'question'), q.question, JSON.stringify(q.options), q.answer, q.why],
     );
     if (!r.rowCount) throw new Fail(404, 'That question does not exist.');
     await audit(c, a, `edited a quiz question`);

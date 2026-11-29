@@ -1,10 +1,12 @@
 'use client';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Page } from '@/components/app/Shell';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTab } from '@/lib/useTab';
+import { Page, Seg } from '@/components/app/Shell';
 import { useStore } from '@/components/app/Store';
 import { AlumniTab } from './AlumniTab';
+import type { AlumniList } from './list';
 import { JobsTab } from './JobsTab';
 import { BlogsTab } from './BlogsTab';
 
@@ -21,22 +23,23 @@ const SUB_TABS: { key: AlumniSubTab; label: string }[] = [
   { key: 'blogs', label: 'Blogs' },
 ];
 
-function parseSubTab(param: string | null): AlumniSubTab {
-  if (!param) return 'alumni';
-  const lower = param.toLowerCase();
-  if (lower === 'jobs') return 'jobs';
-  if (lower === 'blogs' || lower === 'blog') return 'blogs';
-  return 'alumni';
-}
+const BASE = '/club/alumni';
+const SLUGS: Record<AlumniSubTab, string> = { alumni: '', jobs: 'jobs', blogs: 'blogs' };
 
-function AlumniPageInner() {
+function AlumniPageInner({ initial }: { initial?: AlumniList | null }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { counts } = useStore();
 
-  const [activeTab, setActiveTab] = useState<AlumniSubTab>(() =>
-    parseSubTab(searchParams.get('tab')),
-  );
+  const [activeTab, handleTabChange] = useTab(BASE, SLUGS);
+  // A job or a blog post is its own route under its tab: /club/alumni/jobs/12, /club/alumni/blogs/<slug>.
+  const item = decodeURIComponent(usePathname().split('/')[4] ?? '') || null;
+  const openItem = (tab: AlumniSubTab, id: string | null) =>
+    history.pushState(
+      null,
+      '',
+      `${BASE}/${SLUGS[tab]}${id ? `/${encodeURIComponent(id)}` : ''}${location.search}`,
+    );
 
   // Tab-specific counts
   const [tabCounts, setTabCounts] = useState<{
@@ -63,8 +66,8 @@ function AlumniPageInner() {
 
   // Query params state
   const searchQuery = searchParams.get('q') || undefined;
-  const activeJobId = searchParams.get('job') ? Number(searchParams.get('job')) : null;
-  const activeReadSlug = searchParams.get('read') || null;
+  const activeJobId = activeTab === 'jobs' && item ? Number(item) || null : null;
+  const activeReadSlug = activeTab === 'blogs' ? item : null;
   const [activeProfileId, setActiveProfileId] = useState<string | null>(
     () => searchParams.get('profile') || null,
   );
@@ -85,11 +88,8 @@ function AlumniPageInner() {
   useEffect(() => {
     const tabParam = searchParams.get('tab');
     if (tabParam && /^(prep|interview|interview-prep)$/i.test(tabParam)) {
-      router.replace('/app/prep');
+      router.replace('/train/learn/interview-prep');
       return;
-    }
-    if (tabParam) {
-      setActiveTab(parseSubTab(tabParam));
     }
     const profParam = searchParams.get('profile');
     if (profParam) {
@@ -109,13 +109,6 @@ function AlumniPageInner() {
     },
     [router, searchParams],
   );
-
-  const handleTabChange = (nextTab: AlumniSubTab) => {
-    setActiveTab(nextTab);
-    const sp = new URLSearchParams();
-    sp.set('tab', nextTab);
-    router.replace(`?${sp.toString()}`, { scroll: false });
-  };
 
   const handleOpenProfile = (id: string) => {
     setActiveProfileId(id);
@@ -154,40 +147,25 @@ function AlumniPageInner() {
   }
 
   return (
-    <Page title={headerContent}>
-      {/* Sub-tabs: ALUMNI · JOBS · BLOGS */}
-      <div
-        role="tablist"
-        aria-label="Alumni sub-tabs"
-        className="mb-6 flex gap-2 flex-wrap items-center"
-      >
-        {SUB_TABS.map((t) => {
-          const isActive = activeTab === t.key;
-          return (
-            <button
-              key={t.key}
-              role="tab"
-              aria-selected={isActive}
-              type="button"
-              className={`tag tab ${isActive ? 'on' : ''} py-2.5 px-4 [font-family:var(--mono)] text-[12px] font-bold uppercase tracking-[0.08em] [border:2px_solid_var(--line2)] cursor-pointer`}
-              onClick={() => handleTabChange(t.key)}
-              style={{
-                background: isActive ? 'var(--acc, #1F3BFF)' : 'var(--panel, #F6F4EE)',
-                color: isActive ? 'var(--on, #FFFFFF)' : 'var(--ink, #0B0B0B)',
-              }}
-            >
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
-
+    <Page
+      title={headerContent}
+      aside={
+        <Seg
+          tabs={SUB_TABS.map((t) => t.key)}
+          value={activeTab}
+          onChange={handleTabChange}
+          label="Alumni sections"
+          names={Object.fromEntries(SUB_TABS.map((t) => [t.key, t.label]))}
+        />
+      }
+    >
       {/* Active Sub-Tab View */}
       {activeTab === 'alumni' && (
         <AlumniTab
           searchQuery={searchQuery}
           onOpenProfile={handleOpenProfile}
           onCountChange={handleAlumniCountChange}
+          initial={initial}
         />
       )}
 
@@ -195,7 +173,7 @@ function AlumniPageInner() {
         <JobsTab
           searchQuery={searchQuery}
           activeJobId={activeJobId}
-          onSelectJob={(id) => updateUrlParam('job', id ? String(id) : null)}
+          onSelectJob={(id) => openItem('jobs', id ? String(id) : null)}
           onCountChange={handleJobsCountChange}
           onShowToast={showToast}
         />
@@ -205,7 +183,7 @@ function AlumniPageInner() {
         <BlogsTab
           searchQuery={searchQuery}
           activeReadSlug={activeReadSlug}
-          onSelectReadSlug={(slug) => updateUrlParam('read', slug)}
+          onSelectReadSlug={(slug) => openItem('blogs', slug)}
           onOpenProfile={handleOpenProfile}
           onCountChange={handleBlogsCountChange}
           onShowToast={showToast}
@@ -235,10 +213,10 @@ function AlumniPageInner() {
   );
 }
 
-// No Suspense boundary: /app pages render per request, where useSearchParams does not suspend. A boundary only
+// No Suspense boundary: member pages render per request, where useSearchParams does not suspend. A boundary only
 // streamed the page behind a fallback and React's ~300 ms reveal throttle (docs/performance-audit.md).
-export function AlumniPage() {
-  return <AlumniPageInner />;
+export function AlumniPage({ initial }: { initial?: AlumniList | null }) {
+  return <AlumniPageInner initial={initial} />;
 }
 
 export default AlumniPage;

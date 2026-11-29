@@ -74,7 +74,7 @@ existing database they stay until someone drops them by hand.
 
 ### Duplicate routes became redirects
 
-`/app/members` and `/app/alumni` rendered the same pages as `/app/directory` and `/app/career`, which are the
+`/club/members` and `/club/alumni` rendered the same pages as `/club/members` and `/club/alumni`, which are the
 URLs the navigation uses. The old URLs now redirect.
 
 ### Officer finance restored
