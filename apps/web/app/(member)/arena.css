@@ -754,3 +754,15 @@
     opacity: 0;
   }
 }
+
+/* Phones: arena tabs swipe in one row instead of wrapping. */
+@media (max-width: 640px) {
+  .arena .a-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .arena .a-tabs > * {
+    flex-shrink: 0;
+  }
+}

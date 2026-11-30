@@ -873,6 +873,21 @@ export function Denied({ need }: { need: string }) {
     </div>
   );
 }
+/**
+ * Where a section switch stops fitting and becomes a dropdown: [dropdown classes, switch classes], or null when
+ * it always fits. Columns are as wide as the longest label (measured: 6.75px a character plus 28px padding).
+ * From 861px the sidebar takes about 310px of the width; below that the page padding takes about 50px. The
+ * marker cannot follow a scrolled row, so folding is the only honest option.
+ */
+export function foldAt(labels: string[]): readonly [string, string] | null {
+  const est = labels.length * (Math.max(...labels.map((l) => l.length)) * 6.75 + 28) + 6;
+  if (est <= 340) return null;
+  if (est <= 549) return ['hidden max-[641px]:block', 'max-[641px]:hidden!'];
+  if (est <= 788) return ['hidden max-[1100px]:block', 'max-[1100px]:hidden!'];
+  if (est <= 900) return ['hidden max-[1212px]:block', 'max-[1212px]:hidden!'];
+  return ['block', 'hidden!'];
+}
+
 /** A page's sections as one switch in the page head, as on the feed: a sliding marker under the current one. */
 export function Seg<T extends string>({
   tabs,
@@ -888,13 +903,12 @@ export function Seg<T extends string>({
   /** Display text per tab, when it differs from the value. */
   names?: Partial<Record<T, string>>;
 }) {
-  // More than four do not fit a phone; there they fold into a dropdown (the marker cannot follow a scrolled row).
-  const fold = tabs.length > 4;
+  const fold = foldAt(tabs.map((t) => String(names?.[t] ?? t)));
   return (
     <>
       {fold && (
         <select
-          className="input sm hidden max-[641px]:block"
+          className={`input sm ${fold[0]}`}
           aria-label={label}
           value={value}
           onChange={(e) => onChange(e.target.value as T)}
@@ -906,11 +920,7 @@ export function Seg<T extends string>({
           ))}
         </select>
       )}
-      <div
-        className={`shx-seg${fold ? ' max-[641px]:hidden!' : ''}`}
-        role="tablist"
-        aria-label={label}
-      >
+      <div className={`shx-seg ${fold?.[1] ?? ''}`} role="tablist" aria-label={label}>
         <span
           className="shx-seg-ind"
           style={{
@@ -933,30 +943,5 @@ export function Seg<T extends string>({
         ))}
       </div>
     </>
-  );
-}
-export function Tabs<T extends string>({
-  tabs,
-  value,
-  onChange,
-}: {
-  tabs: readonly T[];
-  value: T;
-  onChange: (t: T) => void;
-}) {
-  return (
-    <div className="row tabs [--g:8px]" role="tablist">
-      {tabs.map((t) => (
-        <button
-          key={t}
-          role="tab"
-          aria-selected={t === value}
-          className={`tag tab ${t === value ? 'on' : ''}`}
-          onClick={() => onChange(t)}
-        >
-          {t}
-        </button>
-      ))}
-    </div>
   );
 }

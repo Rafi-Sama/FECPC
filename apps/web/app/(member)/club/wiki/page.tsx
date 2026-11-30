@@ -192,7 +192,7 @@ export default function Wiki() {
             </div>
             <div className="wk-head">
               <div className="row between [--g:10px] flex-wrap">
-                <span className="wk-meta grow">
+                <span className="wk-meta grow basis-[220px]">
                   {w.cat} · rev {w.rev}
                   {w.by ? ` by ${w.by}` : ''} · updated {day(w.at)}
                 </span>
@@ -350,30 +350,39 @@ function PageForm({ page, done }: { page?: WikiPage; done: () => void }) {
           Cancel
         </button>
       </div>
-      <input
-        className="input"
-        name="title"
-        aria-label="Title"
-        placeholder="Title"
-        defaultValue={page?.title}
-        minLength={2}
-        maxLength={80}
-        required
-      />
-      <select className="input" name="cat" aria-label="Category" defaultValue={page?.cat ?? 'Club'}>
-        {CATS.slice(1).map((c) => (
-          <option key={c}>{c}</option>
-        ))}
-      </select>
-      <textarea
-        className="input"
-        name="body"
-        rows={12}
-        aria-label="Page text, one paragraph per line"
-        placeholder="One paragraph per line"
-        defaultValue={page?.body.join('\n')}
-        required
-      />
+      <div className="[display:grid] grid-cols-[1fr_200px] max-[640px]:grid-cols-1 gap-3">
+        <label className="field">
+          <span className="label">Title</span>
+          <input
+            className="input"
+            name="title"
+            placeholder="How to upsolve properly"
+            defaultValue={page?.title}
+            minLength={2}
+            maxLength={80}
+            required
+          />
+        </label>
+        <label className="field">
+          <span className="label">Section</span>
+          <select className="input" name="cat" defaultValue={page?.cat ?? 'Club'}>
+            {CATS.slice(1).map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="field">
+        <span className="label">Page · each line becomes one numbered point</span>
+        <textarea
+          className="input"
+          name="body"
+          rows={12}
+          placeholder="One point per line"
+          defaultValue={page?.body.join('\n')}
+          required
+        />
+      </label>
       {others.length > 0 && (
         <fieldset className="wk-rel">
           <legend className="label">Related pages · up to 5</legend>
@@ -491,7 +500,7 @@ function SuggestModal({
             />
           </label>
           <div className="wk-mfoot">
-            <span className="wk-meta grow">
+            <span className="wk-meta grow basis-[220px]">
               The Secretary or President reviews it · +{merge} XP if merged
             </span>
             <button type="button" className="btn sm line" onClick={close}>

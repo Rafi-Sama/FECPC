@@ -12,7 +12,7 @@ const label = 'm mb-1.5 block text-dim';
 const inputBase = 'btn line w-full text-left [background:var(--bg)] text-ink';
 const input = `${inputBase} min-h-[40px]`;
 const errorText = 'mt-1 text-[11px] text-acc block';
-const grid2 = '[display:grid] grid-cols-[1fr_1fr] gap-4';
+const grid2 = '[display:grid] grid-cols-[1fr_1fr] max-[640px]:grid-cols-1 gap-4';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';

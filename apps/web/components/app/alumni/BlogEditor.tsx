@@ -191,7 +191,7 @@ export function BlogEditor({
     >
       <div
         ref={modalRef}
-        className="md py-10 px-12 relative block max-w-[880px] w-full [background:var(--panel)] [border:2px_solid_var(--line2)] [box-shadow:10px_10px_0_var(--line2)] [animation:rise_0.2s_ease-out]"
+        className="md py-10 px-12 max-[640px]:py-6 max-[640px]:px-5 max-[640px]:[box-shadow:none] relative block max-w-[880px] w-full [background:var(--panel)] [border:2px_solid_var(--line2)] [box-shadow:10px_10px_0_var(--line2)] [animation:rise_0.2s_ease-out]"
         role="dialog"
         aria-modal="true"
         aria-label={post ? 'Edit blog post' : 'Write post'}
@@ -380,7 +380,7 @@ export function BlogEditor({
             <span className="ml-auto flex gap-2">
               <button
                 type="submit"
-                className="k py-0 px-4 [font:500_13px_Inter,_Arial,_sans-serif] [border:2px_solid_var(--line2)] [background:var(--panel)] text-ink min-h-[44px] cursor-pointer"
+                className="k whitespace-nowrap py-0 px-4 [font:500_13px_Inter,_Arial,_sans-serif] [border:2px_solid_var(--line2)] [background:var(--panel)] text-ink min-h-[44px] cursor-pointer"
                 disabled={submitting}
               >
                 {isPublished ? 'Save changes' : 'Save draft'}

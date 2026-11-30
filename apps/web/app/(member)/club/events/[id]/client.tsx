@@ -171,7 +171,7 @@ export default function EventDetailPage({ initial }: { initial?: EventDetail }) 
         <EventHead e={e} reload={reload} />
 
         {/* Right Column: The Command Rail Sidebar */}
-        <aside className="side">
+        <aside className="ev-side">
           {e.admin ? (
             <>
               <EventAdmin e={e} reload={reload} />

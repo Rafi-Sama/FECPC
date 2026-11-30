@@ -402,6 +402,25 @@ function Roles({ e, reload }: { e: EventDetail; reload: () => void }) {
 }
 
 const PLACES = ['', '1st', '2nd', '3rd'];
+const STATUSES = [
+  ['all', 'All'],
+  ['pending', 'Pending'],
+  ['approved', 'Approved'],
+  ['rejected', 'Declined'],
+  ['cancelled', 'Cancelled'],
+] as const;
+const STATUS_TONE: Record<string, string> = {
+  pending: 'pending',
+  approved: 'ok',
+  rejected: 'rejected',
+};
+const EMPTY_STATUS: Record<string, string> = {
+  all: 'Nobody has registered yet.',
+  pending: 'Nobody is waiting for a decision.',
+  approved: 'Nobody is approved yet.',
+  rejected: 'Nobody was declined.',
+  cancelled: 'Nobody cancelled.',
+};
 
 function Responses({
   e,
@@ -507,94 +526,96 @@ function Responses({
           </div>
         )}
 
-        {/* Search Toolbar & Filters in SAME row */}
         <div className="row gap-[0.75rem] flex-wrap items-center">
           <input
             type="search"
             className="ctl flex-[1_1_200px] h-[40px]"
-            placeholder="Search name, email, phone, answers..."
+            placeholder="Name, email, phone or answer"
+            aria-label="Search responses"
             value={q}
             onChange={(x) => setQ(x.target.value)}
           />
-          <select
-            className="ctl w-auto h-[40px] text-[14px] flex-[0_1_140px]"
-            aria-label="Who"
-            value={who}
-            onChange={(x) => setWho(x.target.value)}
-          >
-            <option value="all">Everyone</option>
-            <option value="participants">Participants</option>
-            {e.roles.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.title}
-              </option>
-            ))}
-          </select>
-          <select
-            className="ctl w-auto h-[40px] text-[14px] flex-[0_1_130px]"
-            aria-label="Status"
-            value={status}
-            onChange={(x) => setStatus(x.target.value)}
-          >
-            {['all', 'pending', 'approved', 'rejected', 'cancelled'].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
+          {e.roles.length > 0 && (
+            <select
+              className="ctl w-auto h-[40px] text-[14px] flex-[0_1_160px]"
+              aria-label="Who"
+              value={who}
+              onChange={(x) => setWho(x.target.value)}
+            >
+              <option value="all">Everyone</option>
+              <option value="participants">Participants</option>
+              {e.roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.title}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="finance-tabs mb-0!" role="tablist" aria-label="Status">
+          {STATUSES.map(([k, label]) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={status === k}
+              className={status === k ? 'active' : ''}
+              onClick={() => setStatus(k)}
+            >
+              {label} ·{' '}
+              {k === 'all' ? entries.length : entries.filter((x) => x.status === k).length}
+            </button>
+          ))}
         </div>
 
         {picked.length > 0 && (
-          <div className="row between py-2 px-3.5 [background:var(--bg)] [border:1px_solid_var(--line2)] [box-shadow:2px_2px_0_var(--line2)] items-center">
+          <div className="row between py-2 px-3.5 [background:var(--bg)] [border:1px_solid_var(--line2)] items-center gap-2 flex-wrap">
             <span className="mono text-[14px] font-bold">
               {picked.length} {picked.length === 1 ? 'entry' : 'entries'} selected
             </span>
             <div className="row gap-2 items-center">
-              <button
-                type="button"
-                className="py-[5px] px-3 text-[14px] font-bold [font-family:var(--f-mono,_monospace)] uppercase tracking-[0.04em] [background:#16a34a] text-[#ffffff] [border:1px_solid_#16a34a] cursor-pointer"
-                onClick={() => decide(picked, 'approved')}
-              >
-                Approve ({picked.length})
+              <button type="button" className="btn xs" onClick={() => decide(picked, 'approved')}>
+                Approve {picked.length}
               </button>
               <button
                 type="button"
-                className="py-[5px] px-2.5 text-[14px] font-bold [font-family:var(--f-mono,_monospace)] uppercase tracking-[0.04em] [background:transparent] text-[#dc2626] [border:none] cursor-pointer"
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.textDecoration = 'underline';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.textDecoration = 'none';
-                }}
+                className="btn xs line danger"
                 onClick={() => decide(picked, 'rejected')}
               >
-                Decline ({picked.length})
+                Decline {picked.length}
+              </button>
+              <button type="button" className="btn xs line" onClick={() => setPicked([])}>
+                Clear
               </button>
             </div>
           </div>
         )}
 
-        {/* Data Table */}
-        <div className="overflow-x-auto [border:1px_solid_var(--line2)] [background:var(--panel)] [box-shadow:2px_2px_0_var(--line2)]">
-          <table className="mini-table [.ev-detail_&]:w-full [.ev-detail_&]:[border-collapse:collapse] [.ev-detail_&]:text-[14px] [.ev-detail_&]:[font-family:var(--f-body,_sans-serif)] [.evm-modal_&]:w-full [.evm-modal_&]:[border-collapse:collapse] [.evm-modal_&]:text-[14px] [.evm-modal_&]:[font-family:var(--f-body,_sans-serif)]">
+        {!rows.length ? (
+          <p className="py-8 text-center text-dim [border:1px_dashed_var(--line2)]">
+            {query ? `Nobody matches “${q.trim()}”.` : EMPTY_STATUS[status]}
+          </p>
+        ) : (
+          <table className="finance-table evr-rows w-full border-collapse">
             <thead>
               <tr>
-                <th className="pl-3.5 w-[36px]">
+                <th className="w-[36px]">
                   <input
                     type="checkbox"
-                    aria-label="Select all"
-                    checked={!!rows.length && rows.every((x) => picked.includes(x.id))}
+                    aria-label="Select all shown"
+                    checked={rows.every((x) => picked.includes(x.id))}
                     onChange={(x) => setPicked(x.target.checked ? rows.map((r) => r.id) : [])}
                   />
                 </th>
-                <th>NAME &amp; CONTACT</th>
-                <th>STATUS / PLACE</th>
-                <th className="pr-3.5 text-right">ACTIONS</th>
+                <th>Who</th>
+                <th>Status</th>
+                <th className="right">Decision</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((x) => (
                 <Fragment key={x.id}>
                   <tr>
-                    <td className="pl-3.5">
+                    <td className="tick">
                       <input
                         type="checkbox"
                         aria-label={`Select ${x.name}`}
@@ -606,87 +627,23 @@ function Responses({
                         }
                       />
                     </td>
-                    <td>
-                      <span className="block text-[14px] font-bold text-hi">{x.name}</span>
-                      <div className="mono text-dim mt-1 text-[14px] flex flex-wrap gap-1.5 items-center">
-                        <span className="py-px px-1.5 [background:var(--bg)] [border:1px_solid_var(--line)] text-hi font-semibold">
-                          {roleName(x)}
-                        </span>
-                        {x.batch && <span>b{x.batch}</span>}
-                        <span>{x.email}</span>
-                        {x.phone && <span>· {x.phone}</span>}
-                      </div>
+                    <td className="main">
+                      <strong className="block text-hi">{x.name}</strong>
+                      <span className="block finance-mono text-dim mt-1 wrap-anywhere">
+                        {roleName(x)}
+                        {x.batch ? ` · Batch ${x.batch}` : ''} · {x.email}
+                        {x.phone ? ` · ${x.phone}` : ''}
+                      </span>
                     </td>
                     <td>
-                      <div className="row gap-2 items-center">
-                        {(() => {
-                          const statusConfig: Record<
-                            string,
-                            {
-                              label: string;
-                              color: string;
-                              border: string;
-                              bg: string;
-                              dot: string;
-                            }
-                          > = {
-                            approved: {
-                              label: 'Approved',
-                              color: '#15803d',
-                              border: '#86efac',
-                              bg: 'rgba(22, 163, 74, 0.08)',
-                              dot: '#16a34a',
-                            },
-                            pending: {
-                              label: 'Pending',
-                              color: '#b45309',
-                              border: '#fcd34d',
-                              bg: 'rgba(245, 158, 11, 0.08)',
-                              dot: '#f59e0b',
-                            },
-                            rejected: {
-                              label: 'Declined',
-                              color: '#b91c1c',
-                              border: '#fca5a5',
-                              bg: 'rgba(220, 38, 38, 0.08)',
-                              dot: '#dc2626',
-                            },
-                            cancelled: {
-                              label: 'Cancelled',
-                              color: '#64748b',
-                              border: '#cbd5e1',
-                              bg: 'rgba(100, 116, 139, 0.08)',
-                              dot: '#94a3b8',
-                            },
-                          };
-                          const cfg = statusConfig[x.status] ?? {
-                            label: x.status,
-                            color: 'var(--hi)',
-                            border: 'var(--line2)',
-                            bg: 'var(--bg)',
-                            dot: 'var(--hi)',
-                          };
-                          return (
-                            <span
-                              className="py-[3px] px-2 inline-flex items-center gap-1.5 [border-radius:2px]"
-                              style={{ background: cfg.bg, border: `1px solid ${cfg.border}` }}
-                            >
-                              <span
-                                className="w-[6px] h-[6px] [border-radius:50%]"
-                                style={{ background: cfg.dot }}
-                              />
-                              <span
-                                className="mono text-[14px] font-bold uppercase tracking-[0.04em]"
-                                style={{ color: cfg.color }}
-                              >
-                                {cfg.label}
-                              </span>
-                            </span>
-                          );
-                        })()}
+                      <span className="inline-flex gap-2 items-center flex-wrap">
+                        <span className={`finance-tag ${STATUS_TONE[x.status] ?? ''}`}>
+                          <i aria-hidden />
+                          {STATUSES.find(([k]) => k === x.status)?.[1] ?? x.status}
+                        </span>
                         {x.roleId === null && x.status === 'approved' && (
                           <select
-                            className="ctl py-0 px-2 w-auto text-[14px] h-[26px] [font-family:var(--f-mono,_monospace)] font-semibold"
+                            className="ctl py-0 px-2 w-auto text-[14px] h-[30px]"
                             aria-label={`Place for ${x.name}`}
                             value={x.place ?? ''}
                             onChange={async (c) => {
@@ -700,14 +657,14 @@ function Responses({
                             <option value="3">3rd place</option>
                           </select>
                         )}
-                      </div>
+                      </span>
                     </td>
-                    <td className="pr-3.5">
-                      <div className="row gap-2 justify-end items-center">
+                    <td className="act right">
+                      <span className="inline-flex gap-1.5 items-center flex-wrap justify-end">
                         {x.status !== 'approved' && x.status !== 'cancelled' && (
                           <button
                             type="button"
-                            className="py-1 px-2.5 text-[14px] font-bold [font-family:var(--f-mono,_monospace)] uppercase tracking-[0.04em] [background:#16a34a] text-[#ffffff] [border:1px_solid_#16a34a] cursor-pointer"
+                            className="btn xs"
                             onClick={() => decide([x.id], 'approved')}
                           >
                             Approve
@@ -716,13 +673,7 @@ function Responses({
                         {x.status !== 'rejected' && x.status !== 'cancelled' && (
                           <button
                             type="button"
-                            className="py-1 px-2 text-[14px] font-bold [font-family:var(--f-mono,_monospace)] uppercase tracking-[0.04em] [background:transparent] text-[#dc2626] [border:none] cursor-pointer"
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.textDecoration = 'underline';
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.textDecoration = 'none';
-                            }}
+                            className="btn xs line danger"
                             onClick={() => decide([x.id], 'rejected')}
                           >
                             Decline
@@ -730,33 +681,29 @@ function Responses({
                         )}
                         {Object.keys(x.answers).length > 0 && (
                           <button
-                            className="eb py-1 px-2.5 text-[14px] font-bold [font-family:var(--f-mono,_monospace)] uppercase tracking-[0.04em] border-line2 cursor-pointer"
+                            className="btn xs line"
                             type="button"
-                            style={{
-                              background: shown === x.id ? 'var(--ink)' : 'transparent',
-                              color: shown === x.id ? 'var(--panel)' : 'var(--hi)',
-                            }}
+                            aria-expanded={shown === x.id}
                             onClick={() => setShown(shown === x.id ? null : x.id)}
                           >
-                            {shown === x.id ? 'Close' : `Ans (${Object.keys(x.answers).length})`}
+                            {shown === x.id
+                              ? 'Hide answers'
+                              : `Answers · ${Object.keys(x.answers).length}`}
                           </button>
                         )}
-                      </div>
+                      </span>
                     </td>
                   </tr>
                   {shown === x.id && (
-                    <tr>
-                      <td
-                        colSpan={4}
-                        className="py-3.5 px-4.5 [background:var(--bg)] [border-bottom:1px_solid_var(--line2)]"
-                      >
+                    <tr className="answers">
+                      <td colSpan={4} className="py-3.5 px-4 [background:var(--bg)]">
                         <dl className="stack m-0 gap-2">
                           {Object.entries(x.answers).map(([k, v]) => (
                             <div key={k} className="text-[14px] flex flex-col gap-0.5">
-                              <dt className="mono text-dim text-[14px] font-bold uppercase tracking-[0.06em]">
+                              <dt className="finance-mono text-dim uppercase tracking-[0.06em]">
                                 {k}
                               </dt>
-                              <dd className="m-0 text-hi font-medium">{v}</dd>
+                              <dd className="m-0 text-hi">{v}</dd>
                             </div>
                           ))}
                         </dl>
@@ -765,16 +712,9 @@ function Responses({
                   )}
                 </Fragment>
               ))}
-              {!rows.length && (
-                <tr>
-                  <td colSpan={4} className="py-[2rem] px-[1rem] text-center text-dim">
-                    No responses match.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
-        </div>
+        )}
       </div>
     </EventModal>
   );
@@ -814,7 +754,7 @@ function Feedback({ e }: { e: EventDetail }) {
           <div key={i} className="panel py-3.5 px-4.5">
             <div className="row between mb-1.5">
               <span className="mono font-bold text-[14px]">{f.name}</span>
-              <span className="tag dark text-[14px] [background:var(--ink)]">
+              <span className="text-[16px] tracking-[2px] text-acc" aria-label={`${f.rating} of 5`}>
                 {'★'.repeat(f.rating)}
                 {'☆'.repeat(5 - f.rating)}
               </span>
@@ -967,25 +907,24 @@ function Certificates({
 
   return (
     <div className="stack gap-4">
-      {/* Top Banner / Distribution State */}
+      {!done && (
+        <p className="finance-mono text-dim m-0">
+          Certificates can be issued and downloaded once the event is marked completed.
+        </p>
+      )}
       <div className="panel py-3.5 px-4.5 [background:var(--bg)]">
-        <div className="row between items-center">
-          <div>
-            <span className="mono text-[14px] text-dim block">ATTENDEE DOWNLOADS</span>
-            <span
-              className="mono text-[14px] font-bold"
-              style={{ color: e.certs ? 'var(--acc)' : 'var(--dim)' }}
-            >
-              {e.certs
-                ? '● Active — Attendees can download certificates'
-                : '○ Disabled — Attendees cannot download yet'}
+        <div className="row between items-center gap-3 flex-wrap">
+          <div className="stack gap-1.5">
+            <span className="label">Attendee downloads</span>
+            <span className={`finance-tag self-start ${e.certs ? 'ok' : ''}`}>
+              <i aria-hidden />
+              {e.certs ? 'On · attendees can download' : 'Off'}
             </span>
           </div>
           <button
-            className="eb"
+            className="btn xs line"
             type="button"
             disabled={!done && !e.certs}
-            title={!done && !e.certs ? 'Mark event completed to enable downloads' : ''}
             onClick={async () =>
               (await act('certDistribute', { eventId: e.id, on: !e.certs })) && reload()
             }
@@ -995,41 +934,32 @@ function Certificates({
         </div>
       </div>
 
-      {/* Kind Selector & Template Preview */}
       <div className="panel py-4 px-5 [background:var(--bg)]">
         <div className="stack gap-3">
-          <div>
-            <label className="mono mb-1.5 text-[14px] text-dim uppercase tracking-[0.08em] block">
-              Select Certificate Type
-            </label>
+          <label className="field">
+            <span className="label">Certificate type</span>
             <select className="ctl" value={kind} onChange={(x) => setKind(x.target.value)}>
               {kinds.map(([k, t]) => (
                 <option key={k} value={k}>
-                  {t} {templates[k] ? '(custom template)' : '(built-in template)'}
+                  {t} · {templates[k] ? 'custom template' : 'built-in template'}
                   {issued[k] ? ` · ${issued[k]} issued` : ''}
                 </option>
               ))}
             </select>
-          </div>
-
-          <div className="row gap-2">
-            <button
-              type="button"
-              className="eb py-2.5 px-3.5 flex-1 text-center"
-              onClick={onOpenPreview}
-            >
-              Edit Template &amp; Live Preview ↗
+          </label>
+          <div className="row gap-2 flex-wrap">
+            <button type="button" className="btn sm line" onClick={onOpenPreview}>
+              Edit template ↗
             </button>
             <button
               type="button"
-              className="eb py-2.5 px-3.5 flex-1 text-center [background:var(--acc)] [color:white] border-acc"
+              className="btn sm"
               disabled={!done}
-              title={!done ? 'Event must be completed to issue certificates' : ''}
               onClick={async () => {
                 if (await act('certIssue', { eventId: e.id })) reload();
               }}
             >
-              Generate All ({kinds.find(([k]) => k === kind)?.[1] ?? kind})
+              Issue to all {(kinds.find(([k]) => k === kind)?.[1] ?? kind).toLowerCase()}
             </button>
           </div>
         </div>
@@ -1037,14 +967,12 @@ function Certificates({
 
       {/* CSV Import Section */}
       <div className="panel p-4">
-        <div className="row between items-center">
-          <div>
-            <span className="mono text-[14px] text-dim block">BATCH ISSUANCE VIA CSV</span>
-            <span className="text-[14px] text-hi">
-              Issue certificates to a list of external recipients
-            </span>
+        <div className="row between items-center gap-3 flex-wrap">
+          <div className="stack gap-1">
+            <span className="label">Issue from a CSV</span>
+            <span className="text-[14px] text-hi">For people outside the club list.</span>
           </div>
-          <label className="eb m-0 cursor-pointer">
+          <label className="btn xs line m-0 cursor-pointer">
             Import CSV
             <input
               type="file"

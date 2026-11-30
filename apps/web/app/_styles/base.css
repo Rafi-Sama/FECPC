@@ -84,7 +84,10 @@ canvas {
   *,
   *::before,
   *::after {
-    animation: none !important;
+    /* Run every animation instantly instead of removing it, so anything that fades in still ends visible. */
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
     transition: none !important;
   }
 }
@@ -203,6 +206,11 @@ canvas {
 .t-b,
 .t-e {
   --tier-mix: 0%;
+  /* Native controls (checkboxes, date pickers, scrollbars) follow the theme, not the OS setting. */
+  color-scheme: light;
+}
+.t-d {
+  color-scheme: dark;
 }
 .t-a,
 .t-b,

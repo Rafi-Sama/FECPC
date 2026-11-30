@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Page, Seg } from '@/components/app/Shell';
 import QR from '@/components/app/QR';
-import { financePanel, OfficerPanel, officerTabs, Receipt } from '@/components/app/finance/officer';
+import {
+  FlowChart,
+  financePanel,
+  OfficerPanel,
+  officerTabs,
+  Receipt,
+} from '@/components/app/finance/officer';
 import { useStore } from '@/components/app/Store';
 import { MemberFace } from '@/components/app/shared/MemberFace';
 import { useOpenProfile } from '@/components/app/shared/ProfileProvider';
@@ -776,7 +782,6 @@ export default function Finance() {
       percent: Math.round((c.amount / total) * 100),
     }));
   }, [term.categories]);
-  const flowMax = Math.max(1, ...term.flow.flatMap((m) => [m.in, m.out]));
   const filteredLedger = ledger.filter(
     (item) =>
       (cat === 'all' || item.cat === cat) &&
@@ -1055,38 +1060,7 @@ export default function Finance() {
                   <span>Money in vs. money out</span>
                   <small>Last 6 months</small>
                 </header>
-                <div className="px-2 pt-5 pb-0 flex h-55 gap-7 items-end border-b border-b-line2">
-                  {term.flow.map((m, i) => (
-                    <div
-                      style={{ '--d': `${i * 0.08}s` } as React.CSSProperties}
-                      className="flex flex-1 flex-col justify-end h-full min-w-0 gap-2.5 text-center [&>div]:flex [&>div]:h-full [&>div]:items-end [&>div]:justify-center [&>div]:gap-1.5 [&_i]:block [&_i]:w-[min(46px,40%)] [&_i]:min-h-[3px] [&_i]:[background:var(--acc)] [&_i.out]:[background:var(--ink)] [&_small]:[font:11px_var(--f-label)] [&_small]:text-dim"
-                      key={m.month}
-                    >
-                      <div>
-                        <i
-                          style={{ height: `${(m.in / flowMax) * 100}%` }}
-                          title={`In: ${tk(m.in)}`}
-                        />
-                        <i
-                          className="out"
-                          style={{ height: `${(m.out / flowMax) * 100}%` }}
-                          title={`Out: ${tk(m.out)}`}
-                        />
-                      </div>
-                      <small>{fmtDate(m.month + '-01', { month: 'short' })}</small>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex gap-4.5 mt-3.5 text-[12px] [&_span]:inline-flex [&_span]:gap-2 [&_span]:items-center [&_i]:w-3 [&_i]:h-3 [&_i]:bg-acc [&_span:last-child_i]:bg-ink">
-                  <span>
-                    <i />
-                    Money in
-                  </span>
-                  <span>
-                    <i />
-                    Money out
-                  </span>
-                </div>
+                <FlowChart flow={term.flow} />
               </section>
             </div>
             <section className={financePanel}>

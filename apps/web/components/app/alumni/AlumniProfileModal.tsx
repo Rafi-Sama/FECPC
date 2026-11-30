@@ -1054,7 +1054,7 @@ export function AlumniProfileModal({
                     )}
                   </div>
                   {canToggle && (
-                    <label className="[&_input:checked+.track]:[background:var(--acc)] [&_input:checked+.track::after]:[transform:translateX(18px)] [&_input:checked+.track::after]:[background:var(--on)] flex items-center gap-2.5 mt-3.5 [font-family:var(--mono,'JetBrains_Mono',monospace)] text-[10px] uppercase cursor-pointer [user-select:none] tracking-[0.05em] [color:var(--dim)] [&_input]:absolute [&_input]:opacity-[0] [&_input]:w-[1px] [&_input]:h-[1px] [&_input]:-m-0.25 [&_input]:p-0 [&_input]:overflow-hidden [&_input]:[clip:rect(0,0,0,0)] [&_input]:[border:0]">
+                    <label className="[&_input:checked+.track]:[background:var(--acc)] [&_input:checked+.track::after]:[transform:translateX(18px)] [&_input:checked+.track::after]:[background:var(--on)] flex items-center gap-2.5 mt-3.5 [font-family:var(--mono,'JetBrains_Mono',monospace)] text-[12px] uppercase cursor-pointer [user-select:none] tracking-[0.05em] [color:var(--dim)] [&_input]:absolute [&_input]:opacity-[0] [&_input]:w-[1px] [&_input]:h-[1px] [&_input]:-m-0.25 [&_input]:p-0 [&_input]:overflow-hidden [&_input]:[clip:rect(0,0,0,0)] [&_input]:[border:0]">
                       <input
                         type="checkbox"
                         id="avail"

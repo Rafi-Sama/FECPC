@@ -150,7 +150,7 @@ export function QuizBankModal({
       aria-labelledby="quiz-bank-modal-title"
     >
       <div
-        className="[background:var(--panel)] [border:2px_solid_var(--line2)] rounded-[6px] w-full max-w-[800px] max-h-[85vh] flex flex-col [box-shadow:0_10px_30px_rgba(0,0,0,0.25)] overflow-hidden"
+        className="[background:var(--panel)] [border:2px_solid_var(--line2)] w-full max-w-[800px] max-h-[85vh] flex flex-col [box-shadow:0_10px_30px_rgba(0,0,0,0.25)] overflow-hidden"
         ref={modalRef}
       >
         <div className="flex items-center justify-between p-[16px_20px] [border-bottom:1px_solid_var(--line)]">
@@ -181,13 +181,16 @@ export function QuizBankModal({
                 return (
                   <form
                     key={q.id}
-                    className="p-6 [background:var(--panel)] [border:1px_solid_var(--line)] rounded-[4px] m-0"
+                    className="p-6 max-[640px]:p-4 [background:var(--panel)] [border:1px_solid_var(--line)] m-0"
 
                     onSubmit={handleSaveEdit}
                   >
-                    <div className="form-group">
-                      <label htmlFor={`edit-q-${q.id}`}>Question *</label>
+                    <div className="field">
+                      <label className="label" htmlFor={`edit-q-${q.id}`}>
+                        Question *
+                      </label>
                       <input
+                        className="input"
                         id={`edit-q-${q.id}`}
                         type="text"
                         required
@@ -197,13 +200,14 @@ export function QuizBankModal({
                       />
                     </div>
 
-                    <div className="[display:grid] grid-cols-[1fr_1fr] gap-2.5 mt-2.5">
+                    <div className="[display:grid] grid-cols-[1fr_1fr] max-[640px]:grid-cols-1 gap-2.5 mt-2.5">
                       {[0, 1, 2, 3].map((optIdx) => (
-                        <div key={optIdx} className="form-group">
-                          <label htmlFor={`edit-opt-${q.id}-${optIdx}`}>
+                        <div key={optIdx} className="field">
+                          <label className="label" htmlFor={`edit-opt-${q.id}-${optIdx}`}>
                             Option {String.fromCharCode(65 + optIdx)} *
                           </label>
                           <input
+                            className="input"
                             id={`edit-opt-${q.id}-${optIdx}`}
                             type="text"
                             required
@@ -219,9 +223,12 @@ export function QuizBankModal({
                       ))}
                     </div>
 
-                    <div className="form-group mt-2.5">
-                      <label htmlFor={`edit-answer-${q.id}`}>Correct Option *</label>
+                    <div className="field mt-2.5">
+                      <label className="label" htmlFor={`edit-answer-${q.id}`}>
+                        Correct Option *
+                      </label>
                       <select
+                        className="input"
                         id={`edit-answer-${q.id}`}
                         value={editCorrectIndex}
                         onChange={(e) => setEditCorrectIndex(parseInt(e.target.value, 10))}
@@ -233,11 +240,12 @@ export function QuizBankModal({
                       </select>
                     </div>
 
-                    <div className="form-group mt-2.5">
-                      <label htmlFor={`edit-why-${q.id}`}>
+                    <div className="field mt-2.5">
+                      <label className="label" htmlFor={`edit-why-${q.id}`}>
                         Explanation (shown after answering)
                       </label>
                       <textarea
+                        className="input"
                         id={`edit-why-${q.id}`}
                         rows={2}
                         maxLength={300}
@@ -277,23 +285,24 @@ export function QuizBankModal({
               return (
                 <div
                   key={q.id}
-                  className="flex items-center justify-between p-[14px_16px] [border:1px_solid_var(--line)] rounded-[4px] [background:var(--bg,#fff)] gap-3"
+                  className="flex items-center justify-between p-[14px_16px] [border:1px_solid_var(--line)] [background:var(--bg)] gap-3 max-[640px]:flex-col max-[640px]:items-stretch"
                 >
-                  <div className="flex flex-col gap-[4px] flex-1">
+                  <div className="flex flex-col gap-[4px] flex-1 min-w-0">
                     <div className="row gap-2 items-center">
                       <strong>{q.question}</strong>
                       {q.today && (
-                        <span className="inline-block p-[2px_8px] rounded-[999px] text-[14px] [font-weight:700] uppercase [background:#3b82f6] text-white tracking-[0.05em]">
-                          TODAY
+                        <span className="finance-tag pending">
+                          <i aria-hidden />
+                          In today&apos;s quiz
                         </span>
                       )}
                     </div>
                     <span className="text-[14px] [color:var(--dim)]">
-                      Ans: Option {String.fromCharCode(65 + q.answer)} ({q.options[q.answer]})
+                      Answer {String.fromCharCode(65 + q.answer)} · {q.options[q.answer]}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-none">
                     <button
                       type="button"
                       className="btn xs line"

@@ -1299,7 +1299,7 @@ function TeamOverview({
         <div className="flex justify-between gap-3 flex-wrap [font:14px_var(--mono),monospace] tracking-[0.08em] uppercase opacity-[0.7]">
           <span>team overview</span>
         </div>
-        <div className="[&>div]:flex [&>div]:flex-col [&>div]:gap-[4px] [&>div]:pl-3.5 [&>div]:[border-left:2px_solid_color-mix(in_srgb,var(--bg)_25%,transparent)] [&_b]:[font:600_clamp(34px,4.4vw,52px)_/_1_var(--mono),monospace] [&_b]:[letter-spacing:-0.03em] [&_span]:[font:14px_var(--mono),monospace] [&_span]:opacity-[0.7] [display:grid] grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-5">
+        <div className="[&>div]:flex [&>div]:flex-col [&>div]:gap-[4px] [&>div]:pl-3.5 [&>div]:[border-left:2px_solid_color-mix(in_srgb,var(--bg)_25%,transparent)] [&_b]:[font:600_clamp(34px,4.4vw,52px)_/_1_var(--mono),monospace] [&_b]:[letter-spacing:-0.03em] [&_span]:[font:14px_var(--mono),monospace] [&_span]:opacity-[0.7] [display:grid] grid-cols-[repeat(auto-fit,minmax(150px,1fr))] max-[640px]:grid-cols-2 gap-5">
           {kpis.map(([k, v, c]) => (
             <div key={k}>
               <b style={c ? { color: `color-mix(in srgb, ${c} 65%, white)` } : undefined}>{v}</b>

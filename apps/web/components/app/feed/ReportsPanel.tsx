@@ -49,7 +49,7 @@ export function ReportsPanel({
       <p className="label">
         Reported posts
         {items.length > 0 && (
-          <span className="py-0 px-[7px] ml-2 [background:var(--bad)] text-[#fff] [animation:badge-in_0.3s_ease-out]">
+          <span className="py-0 px-[7px] ml-2 [background:var(--tone-urgent)] text-[#fff] [animation:badge-in_0.3s_ease-out]">
             {items.length}
           </span>
         )}
@@ -73,15 +73,19 @@ export function ReportsPanel({
                 {r.author_name} · {r.reports} report{r.reports > 1 ? 's' : ''} · “{r.reasons[0]}”
               </span>
               <span className="row">
-                <button type="button" className="btn xs" onClick={() => decide(r.id, 'remove')}>
-                  Remove
+                <button
+                  type="button"
+                  className="btn xs line danger"
+                  onClick={() => decide(r.id, 'remove')}
+                >
+                  Remove post
                 </button>
                 <button
                   type="button"
                   className="btn xs line"
                   onClick={() => decide(r.id, 'dismiss')}
                 >
-                  Keep
+                  Keep post
                 </button>
               </span>
             </li>

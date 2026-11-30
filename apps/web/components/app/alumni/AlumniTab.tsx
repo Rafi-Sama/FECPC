@@ -157,11 +157,11 @@ export function AlumniTab({
   return (
     <div className="alumni-tab-view">
       <div
-        className="[display:grid] gap-3 grid-cols-[1fr] mb-6 items-center min-[760px]:grid-cols-2 min-[1100px]:flex min-[1100px]:flex-wrap min-[1100px]:gap-3 min-[1100px]:items-center"
+        className="[display:grid] gap-3 grid-cols-2 mb-6 items-center min-[1100px]:flex min-[1100px]:flex-wrap min-[1100px]:gap-3 min-[1100px]:items-center"
         role="search"
         aria-label="Filter alumni"
       >
-        <div className="min-[1100px]:flex-[1_1_260px] min-[1100px]:min-w-50">
+        <div className="col-span-full min-[1100px]:flex-[1_1_260px] min-[1100px]:min-w-50">
           <label className="mf-search">
             <svg
               width="16"

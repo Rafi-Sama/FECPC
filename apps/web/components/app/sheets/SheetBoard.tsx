@@ -362,50 +362,78 @@ function CurateForm({ edit, done }: { edit?: Sheet; done: () => void }) {
         })
         .join('\n') ?? '',
     );
+  // Lines that look like a Codeforces problem link; the server parses them again.
+  const found = links
+    .split('\n')
+    .filter((l) =>
+      /codeforces\.com\/(contest|problemset\/problem|gym)\/\d+\/(problem\/)?\w+/i.test(l),
+    ).length;
+  const lines = links.split('\n').filter((l) => l.trim()).length;
   return (
-    <form
-      className="panel col-span-full [display:grid] gap-3"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (await act('sheetSave', { id: edit?.id, title, note, links })) done();
+    <SaveForm
+      className="panel col-span-full [display:grid] gap-4"
+      label={edit ? `Changes to “${edit.title}”` : 'New sheet'}
+      saveLabel={edit ? 'Save sheet' : 'Publish sheet'}
+      onDiscard={() => {
+        setTitle(edit?.title ?? '');
+        setNote(edit?.note ?? '');
+        done();
+      }}
+      onSubmit={async () => {
+        const ok = await act('sheetSave', {
+          id: edit?.id,
+          title: title.trim(),
+          note: note.trim(),
+          links,
+        });
+        if (ok) done();
+        return !!ok;
       }}
     >
-      <p className="label">{edit ? 'edit sheet' : 'new sheet'}</p>
-      <input
-        className="input"
-        placeholder="Title"
-        aria-label="Title"
-        maxLength={60}
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        required
-      />
-      <input
-        className="input"
-        placeholder="Note (optional)"
-        aria-label="Note"
-        maxLength={200}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
-      <textarea
-        className="input"
-        rows={8}
-        aria-label="Codeforces links"
-        placeholder={
-          'Paste Codeforces problem links, one per line\nhttps://codeforces.com/problemset/problem/1352/C'
-        }
-        value={links}
-        onChange={(e) => setLinks(e.target.value)}
-        required
-      />
-      <div className="row" style={css({ '--g': '8px' })}>
-        <button className="btn sm">{edit ? 'Save' : 'Publish'}</button>
-        <button type="button" className="btn sm ghost" onClick={done}>
+      <div className="row between items-center">
+        <p className="h3">{edit ? 'Edit sheet' : 'New curated sheet'}</p>
+        <button type="button" className="btn xs line" data-close onClick={done}>
           Cancel
         </button>
       </div>
-    </form>
+      <label className="field">
+        <span className="label">Title</span>
+        <input
+          className="input"
+          placeholder="Two pointers warm-up"
+          maxLength={60}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          required
+        />
+      </label>
+      <label className="field">
+        <span className="label">Note · optional</span>
+        <input
+          className="input"
+          placeholder="Who it is for, what to focus on"
+          maxLength={200}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span className="label row between">
+          <span>Problems · one Codeforces link per line</span>
+          <span className={found && found === lines ? 'ok' : lines ? 'warn' : ''}>
+            {found} of {lines} recognised
+          </span>
+        </span>
+        <textarea
+          className="input font-label text-[14px]"
+          rows={8}
+          placeholder="https://codeforces.com/problemset/problem/1352/C"
+          value={links}
+          onChange={(e) => setLinks(e.target.value)}
+          required
+        />
+      </label>
+    </SaveForm>
   );
 }
 
@@ -670,17 +698,17 @@ export function CuratedTab() {
             extra={
               curator && (
                 <span className="flex gap-2">
-                  <button className="btn xs line" onClick={() => setForm('edit')}>
-                    Edit
+                  <button className="btn xs line" data-nav onClick={() => setForm('edit')}>
+                    Edit sheet
                   </button>
                   <button
-                    className="btn xs line"
+                    className="btn xs line danger"
                     onClick={async () =>
                       (await sure(`Delete “${cur.title}”?`, '', 'Delete', true)) &&
                       act('sheetDelete', { id: cur.id })
                     }
                   >
-                    Delete
+                    Delete sheet
                   </button>
                 </span>
               )

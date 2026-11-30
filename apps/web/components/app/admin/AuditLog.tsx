@@ -96,7 +96,7 @@ export function AuditLog() {
     <div className="flex flex-col gap-4">
       <div className="flex justify-between items-start gap-3 flex-wrap">
         <div
-          className="al-areas flex flex-wrap gap-1.5 flex-[1_1_520px]"
+          className="al-areas flex flex-wrap gap-1.5 flex-[1_1_520px] min-w-0 max-[640px]:flex-nowrap max-[640px]:overflow-x-auto max-[640px]:[scrollbar-width:none] [&>button]:shrink-0"
           role="tablist"
           aria-label="Sections"
         >
@@ -123,7 +123,7 @@ export function AuditLog() {
           ))}
         </div>
         <input
-          className="input sm"
+          className="input sm max-[640px]:w-full"
           type="search"
           placeholder="Search who or what"
           value={q}

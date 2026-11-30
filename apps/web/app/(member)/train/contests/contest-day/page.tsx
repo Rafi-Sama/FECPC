@@ -637,12 +637,9 @@ export default function ContestDay() {
         <div className="flex flex-col gap-4">
           {/* Add Contest ID Box */}
           <div className="shx-card strong">
-            <h2 className="h3 mb-1.5">Admin Contest ID Manager</h2>
+            <h2 className="h3 mb-1.5">Add a contest</h2>
             <p className="body mb-5 text-[14px] text-dim">
-              Add running or past club contests by entering a VJudge Contest ID or URL. Standings
-              will be fetched and computed directly from{' '}
-              <code>https://vjudge.net/contest/&lt;id&gt;#rank</code> and{' '}
-              <code>https://vjudge.net/contest/rank/single/&lt;id&gt;</code>.
+              Paste a VJudge contest ID or link. Standings load from VJudge.
             </p>
 
             <SaveForm
@@ -657,10 +654,10 @@ export default function ContestDay() {
             >
               <div className="grid [--min:260px] gap-4">
                 <div className="field">
-                  <label className="label">VJudge Contest ID or Link *</label>
+                  <label className="label">VJudge contest ID or link</label>
                   <input
                     className="input"
-                    placeholder="e.g. 612840 or https://vjudge.net/contest/612840#rank"
+                    placeholder="612840 or vjudge.net/contest/612840"
                     value={adminInputId}
                     onChange={(e) => setAdminInputId(e.target.value)}
                     required
@@ -669,10 +666,10 @@ export default function ContestDay() {
                 </div>
 
                 <div className="field">
-                  <label className="label">Contest Name (Optional)</label>
+                  <label className="label">Name (optional)</label>
                   <input
                     className="input"
-                    placeholder="e.g. FECPC ICPC Selection Mock 2026"
+                    placeholder="ICPC Selection Mock 2026"
                     value={adminInputName}
                     onChange={(e) => setAdminInputName(e.target.value)}
                     maxLength={120}
@@ -681,8 +678,8 @@ export default function ContestDay() {
               </div>
 
               <div className="field">
-                <label className="label">Contest Status Classification</label>
-                <div className="row [--g:16px] [accent-color:#22c55e]">
+                <label className="label">Show it as</label>
+                <div className="row [--g:16px] [accent-color:var(--acc)]">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="radio"
@@ -690,7 +687,7 @@ export default function ContestDay() {
                       checked={adminInputType === 'running'}
                       onChange={() => setAdminInputType('running')}
                     />
-                    <strong>Set as Running Contest</strong> (Active Live Scoreboard)
+                    <span>Running now</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -699,7 +696,7 @@ export default function ContestDay() {
                       checked={adminInputType === 'previous'}
                       onChange={() => setAdminInputType('previous')}
                     />
-                    <span>Add to Previous Contests Archive</span>
+                    <span>Previous</span>
                   </label>
                 </div>
               </div>
@@ -707,12 +704,7 @@ export default function ContestDay() {
               {adminMsg && (
                 <div
                   className="py-2.5 px-3.5 [border:1px_solid_currentColor] text-[14px] font-medium"
-                  style={{
-                    background: adminMsg.error
-                      ? 'rgba(239, 68, 68, 0.12)'
-                      : 'rgba(34, 197, 94, 0.12)',
-                    color: adminMsg.error ? '#dc2626' : '#16a34a',
-                  }}
+                  style={{ color: adminMsg.error ? 'var(--tone-urgent)' : 'var(--tone-good)' }}
                 >
                   {adminMsg.text}
                 </div>
@@ -727,83 +719,43 @@ export default function ContestDay() {
 
           {/* Configured Contests List */}
           <div className="shx-card strong">
-            <div className="row between mb-3.5">
-              <p className="label">Configured VJudge Contests ({registry.length})</p>
-              <span className="label">Direct VJudge Links</span>
-            </div>
-
-            <div className="scroll-x">
-              <table className="tbl w-full [border-collapse:collapse]">
-                <thead>
-                  <tr>
-                    <th>Type</th>
-                    <th>Contest Name &amp; ID</th>
-                    <th>VJudge Rank URL</th>
-                    <th>Single API URL</th>
-                    <th className="r">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {registry.map((c) => (
-                    <tr key={c.id}>
-                      <td>
-                        {c.type === 'running' ? (
-                          <span className="tag on bg-[#16a34a] border-[#16a34a] text-[#fff]">
-                            RUNNING
-                          </span>
-                        ) : (
-                          <span className="tag">ARCHIVED</span>
-                        )}
-                      </td>
-                      <td>
-                        <strong>{c.name}</strong>
-                        <div className="label text-[11px] mt-0.5">ID: #{c.id}</div>
-                      </td>
-                      <td>
-                        <a
-                          className="link acc text-[13px]"
-                          href={`https://vjudge.net/contest/${c.id}#rank`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          https://vjudge.net/contest/{c.id}#rank ↗
-                        </a>
-                      </td>
-                      <td>
-                        <a
-                          className="link dim text-[13px]"
-                          href={`https://vjudge.net/contest/rank/single/${c.id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          /rank/single/{c.id} ↗
-                        </a>
-                      </td>
-                      <td className="r">
-                        <div className="row justify-end [--g:6px]">
-                          {c.type !== 'running' && (
-                            <button
-                              className="btn xs line"
-                              onClick={() => handleSetAsRunning(c.id)}
-                              title="Promote to active live contest"
-                            >
-                              Set Running
-                            </button>
-                          )}
-                          <button
-                            className="btn xs line text-bad"
-
-                            onClick={() => handleDeleteContest(c.id)}
-                            title="Remove from list"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <p className="label mb-2">On the board · {registry.length}</p>
+            {registry.length === 0 && <p className="body dim">No contests added yet.</p>}
+            <div className="list">
+              {registry.map((c) => (
+                <div key={c.id} className="max-[640px]:flex-wrap">
+                  <span className="grow min-w-0">
+                    <strong>{c.name}</strong>
+                    <span className="row [--g:8px] mt-1">
+                      <span className={`pill ${c.type === 'running' ? 'ok' : ''}`}>
+                        {c.type === 'running' ? 'Running' : 'Previous'}
+                      </span>
+                      <a
+                        className="link label"
+                        href={`https://vjudge.net/contest/${c.id}#rank`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        VJudge #{c.id} ↗
+                      </a>
+                    </span>
+                  </span>
+                  <span className="row [--g:6px] flex-nowrap">
+                    {c.type !== 'running' && (
+                      <button className="btn xs line" onClick={() => handleSetAsRunning(c.id)}>
+                        Make running
+                      </button>
+                    )}
+                    <button
+                      className="btn xs line danger"
+                      aria-label={`Remove ${c.name}`}
+                      onClick={() => handleDeleteContest(c.id)}
+                    >
+                      Remove
+                    </button>
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         </div>

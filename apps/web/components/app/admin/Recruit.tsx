@@ -317,9 +317,11 @@ function Detail({
         </div>
         {link && (
           <div className="rc-row-actions">
-            <button className="btn xs line" onClick={onEdit}>
-              {link.open ? 'Edit' : 'Reopen'}
-            </button>
+            {link.open && (
+              <button className="btn xs line" onClick={onEdit}>
+                Edit
+              </button>
+            )}
             <button className="btn xs line" onClick={() => setMailing(true)}>
               Acceptance email
             </button>
@@ -497,9 +499,9 @@ function Applicants({ list }: { list: Applicant[] }) {
           ))}
         </div>
         <input
-          className="input sm rc-search"
+          className="input sm rc-search max-[721px]:w-full"
           type="search"
-          placeholder="Search name, ID, email or phone"
+          placeholder="Name, ID, email or phone"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           aria-label="Search applicants"

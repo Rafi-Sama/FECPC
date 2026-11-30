@@ -3,7 +3,7 @@ import { ProfileLink } from '@/components/app/shared/ProfileProvider';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTab } from '@/lib/useTab';
-import { Denied, Page, Tabs } from '@/components/app/Shell';
+import { Denied, Page, Seg } from '@/components/app/Shell';
 import { useStore } from '@/components/app/Store';
 import { Bars } from '@/components/app/Charts';
 import { cols } from '@fecpc/content/training';
@@ -69,8 +69,8 @@ export default function Ops() {
           </>
         )
       }
+      aside={<Seg tabs={allTabs} value={tab} onChange={setTab} label="Workspace sections" />}
     >
-      <Tabs tabs={allTabs} value={tab} onChange={setTab} />
       {tab === 'Board' && (
         <>
           <SaveForm
@@ -268,7 +268,7 @@ export default function Ops() {
           )}
           <div className="list">
             {inventory.map((it) => (
-              <div key={it.id}>
+              <div key={it.id} className="max-[640px]:flex-wrap">
                 <span className="grow">
                   <strong>{it.name}</strong>
                   <br />

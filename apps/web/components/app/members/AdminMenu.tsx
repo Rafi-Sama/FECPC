@@ -113,35 +113,44 @@ export function AdminMenu({
             }
           }}
         >
-          <p className="label">Edit details · logged</p>
-          <input
-            className="input"
-            name="name"
-            aria-label="Name"
-            defaultValue={target.name}
-            required
-            minLength={2}
-            maxLength={80}
-          />
-          <input
-            className="input"
-            name="dept"
-            aria-label="Department"
-            defaultValue={'dept' in target ? target.dept : ''}
-            required
-            minLength={2}
-            maxLength={20}
-          />
-          <input
-            className="input"
-            name="batch"
-            aria-label="Batch"
-            type="number"
-            min={0}
-            max={99}
-            defaultValue={'batch' in target ? target.batch : ''}
-            required
-          />
+          <p className="label">Edit details · written to the audit log</p>
+          <label className="field">
+            <span className="label">Name</span>
+            <input
+              className="input sm"
+              name="name"
+              defaultValue={target.name}
+              required
+              minLength={2}
+              maxLength={80}
+            />
+          </label>
+          <div className="[display:grid] grid-cols-[1fr_88px] gap-2">
+            <label className="field">
+              <span className="label">Department</span>
+              <input
+                className="input sm"
+                name="dept"
+                defaultValue={'dept' in target ? target.dept : ''}
+                required
+                minLength={2}
+                maxLength={20}
+              />
+            </label>
+            <label className="field">
+              <span className="label">Batch</span>
+              <input
+                className="input sm"
+                name="batch"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={99}
+                defaultValue={'batch' in target ? target.batch : ''}
+                required
+              />
+            </label>
+          </div>
           <div className="row [--g:8px]">
             <button className="btn sm" disabled={busy}>
               Save

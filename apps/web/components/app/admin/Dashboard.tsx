@@ -5,6 +5,15 @@ import { useStore } from '@/components/app/Store';
 import { rankFor } from '@fecpc/contracts';
 
 const tk = (n: number) => '৳' + Math.round(n).toLocaleString('en-US');
+/** Each to-do line for a count of one. */
+const ONE: Record<string, string> = {
+  'applications to decide': 'application to decide',
+  'profile changes to review': 'profile change to review',
+  'payments to verify': 'payment to verify',
+  'expenses to decide': 'expense to decide',
+  'emails failed to send': 'email failed to send',
+  'committee tasks overdue': 'committee task overdue',
+};
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const css = (o: Record<string, string | number>) => o as React.CSSProperties;
 
@@ -92,13 +101,15 @@ export function Dashboard({ go, exp }: { go: (tab: string) => void; exp: boolean
 
   return (
     <div className="bento">
-      {kpis.map(([l, v, d]) => (
-        <section key={l} className="panel min-[1100px]:[.bento_>_&]:col-[span_3]">
-          <p className="label">{l}</p>
-          <p className="big">{v}</p>
-          <p className="body">{d}</p>
-        </section>
-      ))}
+      <div className="finance-stats adm-kpis">
+        {kpis.map(([l, v, d]) => (
+          <div key={l}>
+            <small>{l}</small>
+            <b>{v}</b>
+            <small>{d}</small>
+          </div>
+        ))}
+      </div>
 
       <section className="panel c6">
         <p className="label">Needs a decision</p>
@@ -107,7 +118,7 @@ export function Dashboard({ go, exp }: { go: (tab: string) => void; exp: boolean
             {open.map(([n, what, to]) => (
               <li key={what}>
                 <span className="grow">
-                  <b>{n}</b> {what}
+                  <b>{n}</b> {n === 1 ? (ONE[what] ?? what) : what}
                 </span>
                 {typeof to === 'string' ? (
                   <Link className="btn xs line" href={to}>
@@ -138,34 +149,36 @@ export function Dashboard({ go, exp }: { go: (tab: string) => void; exp: boolean
             )
               .filter(([, d]) => d.fee > 0)
               .map(([l, d]) => (
-                <li key={l}>
-                  <span className="min-w-[120px]">
+                <li key={l} className="flex-wrap">
+                  <span className="min-w-[120px] whitespace-nowrap">
                     {l} · {tk(d.fee)}
                   </span>
                   <span className="grow meter" style={css({ '--v': `${pct(d.paid, d.of)}%` })}>
                     <i />
                   </span>
-                  <b className="mono">
+                  <b className="mono whitespace-nowrap">
                     {d.paid}/{d.of}
                   </b>
-                  {d.waiting > 0 && <span className="label">{d.waiting} to verify</span>}
+                  {d.waiting > 0 && (
+                    <span className="label whitespace-nowrap">{d.waiting} to verify</span>
+                  )}
                 </li>
               ))}
             <li>
               <span className="grow">Alumni contributions this term</span>
-              <b className="mono">
+              <b className="mono whitespace-nowrap">
                 {tk(dues.gifts.amount)} · {dues.gifts.count}
               </b>
             </li>
             <li>
               <span className="grow">In / out this term</span>
-              <b className="mono">
+              <b className="mono whitespace-nowrap">
                 +{tk(term.incoming)} / −{tk(term.spent)}
               </b>
             </li>
             <li>
               <span className="grow">Fund balance</span>
-              <b className="mono">{tk(fundTotal)}</b>
+              <b className="mono whitespace-nowrap">{tk(fundTotal)}</b>
             </li>
           </ul>
         </section>
@@ -193,7 +206,7 @@ export function Dashboard({ go, exp }: { go: (tab: string) => void; exp: boolean
                 >
                   {m.name}
                 </button>
-                <span className="label">{m.batch ? `Batch ${m.batch}` : ''}</span>
+                <span className="label whitespace-nowrap">{m.batch ? `Batch ${m.batch}` : ''}</span>
               </li>
             ))}
           </ul>
@@ -201,6 +214,25 @@ export function Dashboard({ go, exp }: { go: (tab: string) => void; exp: boolean
       )}
 
       {exp && <ExportTile />}
+      {office.suggestions && (
+        <section className="panel c6">
+          <p className="label">Anonymous suggestions · {office.suggestions.length}</p>
+          {office.suggestions.length === 0 ? (
+            <p className="body">No suggestions yet.</p>
+          ) : (
+            <ul className="list">
+              {office.suggestions.slice(0, 20).map((m, i) => (
+                <li key={i}>
+                  <span className="grow">{m.body}</span>
+                  <span className="label whitespace-nowrap">
+                    {new Date(m.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }

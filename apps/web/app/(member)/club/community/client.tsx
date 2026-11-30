@@ -787,6 +787,9 @@ function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
             </div>
 
             <aside className="cm-side">
+              {can(s.roles, 'feed.moderate') && (
+                <ReportsPanel onOpen={setActivePostId} onChange={() => fetchFeed(null, false)} />
+              )}
               {mustRead && (
                 <section className="shx-card strong cm-must">
                   <div className="flex items-center gap-2">
@@ -847,10 +850,6 @@ function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
                   </button>
                 ))}
               </section>
-
-              {can(s.roles, 'feed.moderate') && (
-                <ReportsPanel onOpen={setActivePostId} onChange={() => fetchFeed(null, false)} />
-              )}
 
               <MilestonesCard onOpenMember={handleOpenProfile} />
             </aside>

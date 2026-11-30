@@ -37,11 +37,11 @@ export function MemberFilters({
 }) {
   return (
     <div
-      className="[display:grid] gap-3 grid-cols-[1fr] mb-6 items-center min-[760px]:grid-cols-2 min-[1100px]:flex min-[1100px]:flex-wrap min-[1100px]:gap-3 min-[1100px]:items-center"
+      className="[display:grid] gap-3 grid-cols-2 mb-6 items-center min-[1100px]:flex min-[1100px]:flex-wrap min-[1100px]:gap-3 min-[1100px]:items-center"
       role="search"
       aria-label="Filter members"
     >
-      <div className="min-[1100px]:flex-[1_1_260px] min-[1100px]:min-w-50">
+      <div className="max-[759px]:col-span-full min-[1100px]:flex-[1_1_260px] min-[1100px]:min-w-50">
         <label className="mf-search">
           <svg
             width="16"
@@ -98,7 +98,7 @@ export function MemberFilters({
         </select>
       </div>
 
-      <div className="min-[1100px]:flex-[0_1_200px] min-[1100px]:min-w-37">
+      <div className="max-[759px]:col-span-full min-[1100px]:flex-[0_1_200px] min-[1100px]:min-w-37">
         <select
           className="member-filter-ctrl"
           aria-label="Sort"
@@ -114,7 +114,7 @@ export function MemberFilters({
       </div>
 
       <div
-        className="col-span-full min-[1100px]:basis-full flex flex-wrap gap-1.5"
+        className="col-span-full min-[1100px]:basis-full flex flex-wrap gap-1.5 max-[640px]:flex-nowrap max-[640px]:overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0"
         role="group"
         aria-label="Rank"
       >

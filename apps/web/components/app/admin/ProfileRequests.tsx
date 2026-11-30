@@ -82,7 +82,7 @@ export function ProfileRequests() {
               </div>
             </header>
             {r.note && <p className="italic [color:var(--mut)]">“{r.note}”</p>}
-            <table className="tbl [&_td]:align-middle [&_td]:wrap-anywhere">
+            <table className="tbl [&_td]:align-middle [&_td]:break-words [&_td:first-child]:whitespace-nowrap">
               <thead>
                 <tr>
                   <th>Field</th>

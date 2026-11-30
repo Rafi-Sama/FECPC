@@ -51,19 +51,21 @@ function Accounts() {
           placeholder="Name, handle or email"
           aria-label="Search accounts"
         />
-        {statuses.map((x) => (
-          <button
-            key={x}
-            className={`tag tab ${x === st ? 'on' : ''}`}
-            aria-pressed={x === st}
-            onClick={() => setSt(x)}
-          >
-            {x} · {x === 'All' ? members.length : members.filter((m) => status(m) === x).length}
-          </button>
-        ))}
+        <div className="row [--g:8px] flex-nowrap overflow-x-auto max-w-full [scrollbar-width:none]">
+          {statuses.map((x) => (
+            <button
+              key={x}
+              className={`tag tab ${x === st ? 'on' : ''}`}
+              aria-pressed={x === st}
+              onClick={() => setSt(x)}
+            >
+              {x} · {x === 'All' ? members.length : members.filter((m) => status(m) === x).length}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="scroll-x">
-        <table className="tbl cards max-[701px]:[&_thead]:hidden max-[701px]:block max-[701px]:w-full max-[701px]:[&_tbody]:block max-[701px]:[&_tbody]:w-full max-[701px]:[&_tr]:block max-[701px]:[&_tr]:w-full max-[701px]:[&_td]:block max-[701px]:[&_td]:w-full max-[701px]:[&_tr]:p-[14px_0] max-[701px]:[&_tr]:[border-bottom:1px_solid_var(--line2)] max-[701px]:[&_td]:p-[3px_0] max-[701px]:[&_td]:[border:0] max-[701px]:[&_td]:text-left max-[701px]:[&_td]:wrap-anywhere accounts">
+        <table className="tbl cards max-[900px]:[&_thead]:hidden max-[900px]:block max-[900px]:w-full max-[900px]:[&_tbody]:block max-[900px]:[&_tbody]:w-full max-[900px]:[&_td]:block max-[900px]:[&_tr]:p-[14px_0] max-[900px]:[&_tr]:[border-bottom:1px_solid_var(--line2)] max-[900px]:[&_td]:p-[3px_0] max-[900px]:[&_td]:[border:0] max-[900px]:[&_td]:text-left max-[900px]:[&_td]:wrap-anywhere accounts">
           <thead>
             <tr>
               <th>Member</th>
@@ -166,7 +168,7 @@ function Accounts() {
                     </span>
                   </td>
                   <td className="r">
-                    <span className="row [--g:6px] justify-end">
+                    <span className="row [--g:6px] justify-end flex-nowrap">
                       {link && (
                         <button
                           className="btn xs line"
@@ -268,7 +270,7 @@ function Permissions({ tab }: { tab: string }) {
             </button>
           </SaveForm>
         )}
-        <h2 className="h3">Posts</h2>
+        <h2 className="h3 mt-8">Posts</h2>
         <p className="body max-w-[70ch]">
           Each post grants the roles ticked here, on top of the member&apos;s own role.
           {superAdmin ? '' : ' Only the Super Admin changes this.'}
@@ -291,13 +293,18 @@ function Permissions({ tab }: { tab: string }) {
                     const on = !!postRoles[p]?.includes(r);
                     return (
                       <td key={r}>
-                        <input
-                          type="checkbox"
-                          aria-label={`${postName[p]} grants ${roleName[r]}`}
-                          checked={on}
-                          disabled={!superAdmin}
-                          onChange={() => act('postRole', { post: p, role: r, on: !on })}
-                        />
+                        {superAdmin ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`${postName[p]} grants ${roleName[r]}`}
+                            checked={on}
+                            onChange={() => act('postRole', { post: p, role: r, on: !on })}
+                          />
+                        ) : (
+                          <b className={on ? 'pm-yes' : 'pm-no'} aria-label={on ? 'grants' : 'no'}>
+                            {on ? '✓' : '–'}
+                          </b>
+                        )}
                       </td>
                     );
                   })}

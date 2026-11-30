@@ -10,9 +10,6 @@ import { can } from '@fecpc/contracts';
 const JobDetailModal = dynamic(() => import('./JobDetailModal').then((m) => m.JobDetailModal));
 const PostJobModal = dynamic(() => import('./PostJobModal').then((m) => m.PostJobModal));
 
-const sourceTab =
-  'py-2 px-3.5 [font-family:var(--mono)] text-[11px] font-bold uppercase tracking-[0.06em] cursor-pointer';
-
 export function JobsTab({
   searchQuery,
   activeJobId,
@@ -160,9 +157,9 @@ export function JobsTab({
       )}
 
       {/* Sub-bar / Search & filter row */}
-      <div className="bar p-4 mb-5 flex gap-3 flex-wrap items-center [background:var(--panel)] [border:2px_solid_var(--line2)]">
+      <div className="[display:grid] gap-3 grid-cols-2 mb-6 items-center min-[1100px]:flex min-[1100px]:flex-wrap">
         {/* Search input with SVG magnifying glass */}
-        <div className="flex-[1_1_260px] relative min-w-[200px]">
+        <div className="col-span-full min-[1100px]:flex-[1_1_260px] relative min-w-0">
           <svg
             width="16"
             height="16"
@@ -182,7 +179,7 @@ export function JobsTab({
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search company, role or location"
             aria-label="Search jobs"
-            className="py-2.5 pr-3.5 pl-10 w-full [border:2px_solid_var(--line2)] [background:var(--bg)] text-ink [font-family:var(--sans)] text-[14px] [border-radius:0]"
+            className="member-filter-ctrl pl-10!"
           />
         </div>
 
@@ -191,7 +188,7 @@ export function JobsTab({
           value={jobType}
           onChange={(e) => setJobType(e.target.value)}
           aria-label="Job type"
-          className="py-2.5 px-3.5 [border:2px_solid_var(--line2)] [background:var(--bg)] text-ink [font-family:var(--sans)] text-[13px] font-semibold [border-radius:0] min-w-[150px]"
+          className="member-filter-ctrl min-[1100px]:w-[180px]!"
         >
           <option value="all">All job types</option>
           <option value="Full-time">Full-time</option>
@@ -205,7 +202,7 @@ export function JobsTab({
           value={sort}
           onChange={(e) => setSort(e.target.value as 'soon' | 'new' | 'vac')}
           aria-label="Sort"
-          className="py-2.5 px-3.5 [border:2px_solid_var(--line2)] [background:var(--bg)] text-ink [font-family:var(--sans)] text-[13px] font-semibold [border-radius:0] min-w-[170px]"
+          className="member-filter-ctrl min-[1100px]:w-[190px]!"
         >
           <option value="soon">Closing soonest</option>
           <option value="new">Newest first</option>
@@ -213,24 +210,31 @@ export function JobsTab({
         </select>
 
         {/* Segmented source toggle */}
-        <div role="group" aria-label="Source" className="inline-flex gap-1 flex-wrap items-center">
+        <div
+          role="group"
+          aria-label="Source"
+          className="col-span-full inline-flex gap-1.5 flex-wrap items-center"
+        >
           <button
             type="button"
-            className={`tag tab ${source === '' ? 'on' : ''} ${sourceTab}`}
+            className="chip mf-chip"
+            aria-pressed={source === ''}
             onClick={() => setSource('')}
           >
             All
           </button>
           <button
             type="button"
-            className={`tag tab ${source === 'manual' ? 'on' : ''} ${sourceTab}`}
+            className="chip mf-chip"
+            aria-pressed={source === 'manual'}
             onClick={() => setSource('manual')}
           >
             Manual
           </button>
           <button
             type="button"
-            className={`tag tab ${source === 'fetched' ? 'on' : ''} ${sourceTab}`}
+            className="chip mf-chip"
+            aria-pressed={source === 'fetched'}
             onClick={() => setSource('fetched')}
           >
             Fetched

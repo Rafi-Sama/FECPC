@@ -193,7 +193,7 @@
 }
 
 .finance-stats b.green {
-  color: var(--acc3);
+  color: var(--tone-good);
 }
 
 .finance-invoice {
@@ -341,31 +341,22 @@
   background: var(--acc);
 }
 
+/* Status tones, the same in every theme: green done, blue waiting on someone, red refused or late. */
 .finance-tag.ok {
-  color: var(--acc3);
-  border-color: var(--acc3);
+  --c: var(--tone-good);
 }
-
-.finance-tag.ok i {
-  background: var(--acc3);
-}
-
 .finance-tag.pending {
-  color: var(--acc2);
-  border-color: var(--acc2);
+  --c: var(--tone-action);
 }
-
-.finance-tag.pending i {
-  background: var(--acc2);
-}
-
 .finance-tag.rejected {
-  color: var(--bad);
-  border-color: var(--bad);
+  --c: var(--tone-urgent);
 }
-
-.finance-tag.rejected i {
-  background: var(--bad);
+.finance-tag:is(.ok, .pending, .rejected) {
+  color: var(--c);
+  border-color: var(--c);
+}
+.finance-tag:is(.ok, .pending, .rejected) i {
+  background: var(--c);
 }
 
 .finance-table th {
@@ -409,15 +400,6 @@
   background: var(--tone-good, var(--acc3));
 }
 /* The standing tag uses the same status colours as the bill chips, in every theme. */
-.dues-table .finance-tag.ok {
-  --c: var(--tone-good, var(--acc3));
-}
-.dues-table .finance-tag.pending {
-  --c: var(--tone-action, var(--acc2));
-}
-.dues-table .finance-tag.rejected {
-  --c: var(--tone-urgent, var(--bad));
-}
 .dues-table .finance-tag.due {
   --c: var(--ink);
 }
@@ -853,11 +835,7 @@
 }
 
 .ok {
-  color: var(--acc);
-}
-
-.t-b .ok {
-  color: #1a7f37;
+  color: var(--tone-good);
 }
 
 .warn {
@@ -1534,7 +1512,7 @@ kbd {
 
 .kanban {
   display: grid;
-  grid-template-columns: repeat(3, minmax(240px, 1fr));
+  grid-template-columns: repeat(3, minmax(200px, 1fr));
   gap: 16px;
   overflow-x: auto;
 }
@@ -3435,7 +3413,8 @@ select.member-filter-ctrl {
 .t-d input,
 .t-d select,
 .t-d textarea {
-  background: var(--bg, #0c0c0d);
+  /* background-color only: the shorthand would wipe a select's arrow */
+  background-color: var(--bg, #0c0c0d);
   border-color: var(--line2, #55524c);
   color: var(--ink, #f2efe9);
 }
@@ -3443,7 +3422,7 @@ select.member-filter-ctrl {
 .t-d input:focus,
 .t-d select:focus,
 .t-d textarea:focus {
-  background: var(--panel, #131314);
+  background-color: var(--panel, #131314);
   border-color: var(--acc, #ff5a1f);
 }
 
@@ -3721,11 +3700,6 @@ select.member-filter-ctrl {
   margin-top: auto;
   text-decoration: none;
   justify-content: center;
-}
-.evc-cta.quiet {
-  border-color: transparent;
-  background: none;
-  color: var(--ink);
 }
 .evc-ban[style*='url('] {
   animation: none;
@@ -4512,7 +4486,7 @@ select.member-filter-ctrl {
 }
 
 /* Sidebar & Command Rail */
-.ev-detail .side {
+.ev-detail .ev-side {
   position: sticky;
   top: 24px;
   display: flex;
@@ -4520,7 +4494,7 @@ select.member-filter-ctrl {
   gap: 24px;
 }
 @media (max-width: 980px) {
-  .ev-detail .side {
+  .ev-detail .ev-side {
     position: static;
   }
 }
@@ -4530,7 +4504,7 @@ select.member-filter-ctrl {
   box-shadow: none;
   padding: 0;
 }
-.ev-detail .side .panel {
+.ev-detail .ev-side .panel {
   box-shadow: none !important;
   padding: 0 !important;
 }
@@ -4668,7 +4642,7 @@ select.member-filter-ctrl {
   .ev-detail .meta input {
     font-size: 14px;
   }
-  .ev-detail .side {
+  .ev-detail .ev-side {
     margin-top: 24px;
     gap: 16px;
   }
@@ -18099,5 +18073,311 @@ button.td-line {
   .pay-qr {
     justify-self: center;
     align-self: center;
+  }
+}
+
+/* A four-cell stat strip (admin dashboard, member dues): four across, two by two on tablets and phones. */
+.finance-stats.adm-kpis {
+  grid-column: 1 / -1;
+  gap: 0;
+}
+.adm-kpis > div > small:last-child {
+  text-transform: none;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+.finance-stats:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, 1fr);
+}
+@media (max-width: 1000px) {
+  .finance-stats:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .finance-stats:has(> :nth-child(4)) > div {
+    border-left: 0;
+    border-top: 0;
+  }
+  .finance-stats:has(> :nth-child(4)) > div:nth-child(even) {
+    border-left: 1px solid var(--line);
+  }
+  .finance-stats:has(> :nth-child(4)) > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 640px) {
+  .finance-stats:has(> :nth-child(4)) > div {
+    padding: 14px 16px;
+  }
+  .finance-stats:has(> :nth-child(4)) b {
+    font-size: 26px;
+  }
+  /* Filter chips: one swipeable row instead of three wrapped ones. */
+  .finance-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .finance-tabs > * {
+    flex-shrink: 0;
+  }
+}
+
+select.input.sm {
+  padding-right: 30px;
+  background-position: right 11px center;
+}
+
+/* An outline danger button stays an outline: red text and border, no fill. */
+.btn.line.danger {
+  background: transparent !important;
+  color: var(--tone-urgent) !important;
+  border: 2px solid currentColor !important;
+}
+.btn.line.danger:hover {
+  background: var(--tone-urgent) !important;
+  color: #fff !important;
+}
+
+/* Admin accounts on phones and tablets: name + status on top, role and post on one line, actions under. */
+@media (max-width: 900px) {
+  .accounts tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    align-items: center;
+  }
+  .accounts td:nth-child(2),
+  .accounts td:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+  .accounts td:nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .accounts td:nth-child(2) > .row {
+    flex-wrap: nowrap;
+  }
+  .accounts td:nth-child(2) select {
+    flex: 1;
+    min-width: 0;
+  }
+  .accounts td:nth-child(4) > .row {
+    justify-content: flex-start;
+  }
+}
+
+/* Workspace on phones: add-task fields two by two; the board swipes one column at a time. */
+@media (max-width: 640px) {
+  .ops-add {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .ops-add > :first-child,
+  .ops-add > button {
+    grid-column: 1 / -1;
+  }
+  .kanban {
+    grid-template-columns: repeat(3, 86%);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .kanban > section {
+    scroll-snap-align: start;
+    min-height: 0;
+  }
+}
+.ops-add {
+  margin-bottom: 20px;
+}
+
+/* Chip rows (contest-day views, wiki sections): one swipeable row on phones. */
+@media (max-width: 640px) {
+  .cd-views,
+  .wk-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cd-views > *,
+  .wk-chips > * {
+    flex-shrink: 0;
+  }
+}
+
+/* Finance tables: amounts in tabular figures. Up to tablets each row stacks: the main cell and the amount on
+   top, everything else full width under them, so nothing hides behind a sideways scroll. */
+.finance-table .num,
+.finance-stats + * .num,
+.list .num {
+  font: 600 15px var(--f-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.finance-table td.act {
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .fin-rows thead {
+    display: none;
+  }
+  .fin-rows tbody {
+    display: block;
+  }
+  .fin-rows tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .fin-rows tr:hover td {
+    background: none;
+  }
+  .fin-rows td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .fin-rows td.main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .fin-rows td.amt {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+  .fin-rows td:not(.main, .amt) {
+    grid-column: 1 / -1;
+  }
+  .fin-rows td.act {
+    white-space: normal;
+    padding-top: 4px;
+  }
+}
+
+/* Permissions matrix: sections, a green tick for full authority, a word for partial grants. */
+.matrix .pm-group th {
+  padding: 22px 12px 8px;
+  text-align: left !important;
+  font: 600 12px var(--f-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--acc);
+  border-bottom: 1px solid var(--line2);
+  background: none;
+}
+.pm-yes {
+  color: var(--tone-good);
+  font-weight: 700;
+}
+.pm-part {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--tone-action);
+  color: var(--tone-action);
+  font: 12px var(--f-label);
+  letter-spacing: 0.04em;
+}
+.pm-no {
+  color: var(--dim);
+  opacity: 0.5;
+}
+.pm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 14px;
+  color: var(--mut);
+}
+.pm-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The phone tab bar sits outside the page's stacking context, so it would cover a modal's footer: hide it
+   while any modal is open. */
+body:has(
+    .cm-backdrop,
+    .evm-backdrop,
+    .profile-modal-backdrop,
+    .prompt-backdrop,
+    .alumni-modal-overlay,
+    [aria-modal='true']
+  )
+  .tabbar {
+  display: none;
+}
+
+/* Event responses on phones: tick and name on top, then status, then the decision buttons. */
+@media (max-width: 640px) {
+  .evr-rows thead {
+    display: none;
+  }
+  .evr-rows tbody {
+    display: block;
+  }
+  .evr-rows tr {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .evr-rows td {
+    display: block;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+  }
+  .evr-rows td:not(.tick, .main) {
+    grid-column: 2;
+  }
+  .evr-rows td.act > span {
+    justify-content: flex-start;
+  }
+  .evr-rows tr.answers {
+    display: block;
+  }
+  .evr-rows tr.answers td {
+    padding: 12px 14px !important;
+  }
+}
+
+/* Event organiser dialogs on phones: a bottom sheet with the close button always beside the title. */
+.evm-modal-head {
+  flex-wrap: nowrap !important;
+}
+.evm-modal-head .h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .evm-backdrop {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+  .evm-modal,
+  .ev-detail .evm-modal {
+    margin: 0 !important;
+    max-width: 100% !important;
+    border-width: 2px 0 0 !important;
+    box-shadow: none !important;
+  }
+  .evm-modal > :last-child {
+    max-height: calc(90dvh - 60px) !important;
+  }
+}
+.evm-modal-head > .row {
+  flex-wrap: nowrap;
+  flex: none;
+}
+/* Phones: a shorter roadmap canvas, so the selected topic's details are a short scroll away. */
+@media (max-width: 640px) {
+  .ln-canvas-in {
+    height: min(52vh, 440px);
   }
 }

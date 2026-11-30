@@ -343,7 +343,7 @@ export function RoadmapEditor({
 
   return (
     <SaveForm
-      className="pb-15 my-0 mx-auto max-w-[1280px]"
+      className="pb-15 my-0 mx-auto max-w-[1280px] w-full min-w-0"
       label={roadmap ? 'Unsaved changes to this roadmap' : 'Unsaved new roadmap'}
       saveLabel="Save roadmap"
       trackFields={false}
@@ -351,8 +351,8 @@ export function RoadmapEditor({
       onDiscard={onCancel}
       onSubmit={save}
     >
-      <div className="row between mb-4 items-baseline">
-        <h1 className="m-0 text-[40px] text-ink">
+      <div className="row between mb-4 items-baseline flex-wrap! gap-3 min-w-0">
+        <h1 className="m-0 text-[40px] max-[640px]:text-[32px] text-ink">
           <span className="font-medium">{roadmap ? 'Edit' : 'Create'}</span>{' '}
           <i className="text-acc not-italic">roadmap.</i>
         </h1>

@@ -223,9 +223,11 @@ export default function EventsPage({ upcoming }: { upcoming?: ClubEvent[] }) {
                       <p className="evc-meta">
                         {e.place || 'Venue TBA'} · {e.arrived ?? 0} attended
                       </p>
-                      <span className={`btn sm evc-cta${went ? '' : ' quiet'}`}>
-                        {!went ? 'Details' : e.certs ? 'Certificate ↓' : 'Feedback & certificate'}
-                      </span>
+                      {went && (
+                        <span className="btn sm evc-cta">
+                          {e.certs ? 'Certificate ↓' : 'Feedback & certificate'}
+                        </span>
+                      )}
                     </>
                   ) : (
                     <>

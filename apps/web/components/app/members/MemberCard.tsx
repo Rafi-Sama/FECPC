@@ -112,7 +112,6 @@ export function MemberCard({
       <div className="flex items-center gap-2 flex-wrap min-h-6">
         <TierBadge rating={member.cf_rating} size="sm" rank={rank} />
         <span className="[font:13px_var(--mono),monospace] text-mut whitespace-nowrap">
-          {!rank.unrated ? '· ' : ''}
           {member.problems_solved} solved · {member.current_streak}d streak
         </span>
       </div>
