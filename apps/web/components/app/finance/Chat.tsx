@@ -35,7 +35,7 @@ const day = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** One conversation: bubbles, day dividers, and a box to write in. `member` is omitted for your own thread. */
-function Thread({ member, empty }: { member?: string; empty: string }) {
+function Thread({ member, empty, quick }: { member?: string; empty: string; quick?: string[] }) {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [err, setErr] = useState('');
   const [text, setText] = useState('');
@@ -62,14 +62,14 @@ function Thread({ member, empty }: { member?: string; empty: string }) {
     const el = end.current?.parentElement;
     if (el) el.scrollTop = el.scrollHeight;
   }, [msgs]);
-  const send = async () => {
-    const body = text.trim();
+  const send = async (said = text) => {
+    const body = said.trim();
     if (!body || busy) return;
     setBusy(true);
     const r = await call<Msg[]>({ action: 'financeMessage', body, ...(member ? { member } : {}) });
     setBusy(false);
     if (typeof r === 'string') return setErr(r);
-    setText('');
+    if (said === text) setText('');
     setMsgs(r);
   };
   return (
@@ -104,6 +104,21 @@ function Thread({ member, empty }: { member?: string; empty: string }) {
         <p className="chat-err" role="alert">
           {err}
         </p>
+      )}
+      {quick && (
+        <div className="chat-quick" role="group" aria-label="Quick replies">
+          {quick.map((t) => (
+            <button
+              key={t}
+              type="button"
+              className="ws-chip"
+              disabled={busy}
+              onClick={() => void send(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
       )}
       <form
         className="chat-box"
@@ -185,12 +200,10 @@ export function TreasurerChat({
   );
 }
 
-/** Finance → Messages (the treasurer): every member's thread, newest first, and the open conversation. */
-export function MessagesTab() {
+/** Every member's thread with the treasurer, newest first; reloads every 20 seconds while the page is in view. */
+export function useThreads() {
   const [rows, setRows] = useState<ThreadRow[] | null>(null);
   const [err, setErr] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
-  const [q, setQ] = useState('');
   const load = useCallback(async () => {
     const r = await call<ThreadRow[]>({ action: 'financeThreads' });
     if (typeof r === 'string') setErr(r);
@@ -201,11 +214,32 @@ export function MessagesTab() {
     const t = setInterval(() => document.visibilityState === 'visible' && void load(), 20000);
     return () => clearInterval(t);
   }, [load]);
+  return { rows, err, setRows };
+}
+
+/** Run → Treasury → Messages: every member's thread, the open conversation, and beside it what they owe and paid.
+ *  `start` opens a member's thread, even one with no messages yet. */
+export function MessagesTab({
+  threads: { rows, err, setRows },
+  start,
+  about,
+  quick,
+}: {
+  threads: ReturnType<typeof useThreads>;
+  start?: { id: string; name: string } | null;
+  about?: (id: string, name: string) => React.ReactNode;
+  quick?: string[];
+}) {
+  const [open, setOpen] = useState<string | null>(start?.id ?? null);
+  useEffect(() => {
+    if (start) setOpen(start.id);
+  }, [start]);
+  const [q, setQ] = useState('');
   const shown = (rows ?? []).filter((r) => r.name.toLowerCase().includes(q.trim().toLowerCase()));
   const waiting = (rows ?? []).filter((r) => r.fromMember).length;
-  const cur = rows?.find((r) => r.id === open);
+  const cur = rows?.find((r) => r.id === open) ?? (start && start.id === open ? start : undefined);
   return (
-    <section className="chat-inbox" data-open={open ? '' : undefined}>
+    <section className={about ? 'chat-inbox wide' : 'chat-inbox'} data-open={open ? '' : undefined}>
       <aside className="chat-list">
         <header>
           <span>Messages</span>
@@ -277,12 +311,13 @@ export function MessagesTab() {
                 <small>member</small>
               </span>
             </header>
-            <Thread key={cur.id} member={cur.id} empty="No messages yet." />
+            <Thread key={cur.id} member={cur.id} empty="No messages yet." quick={quick} />
           </>
         ) : (
           <p className="chat-pick">Pick a conversation.</p>
         )}
       </div>
+      {about && cur && <aside className="chat-about">{about(cur.id, cur.name)}</aside>}
     </section>
   );
 }

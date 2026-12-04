@@ -123,3 +123,6 @@ export const modules = [
   'Alumni',
   'Fantasy league',
 ];
+
+/** Folders for committee documents (Run → Workspace → Documents). */
+export const DOC_FOLDERS = ['Events', 'Finance', 'Templates', 'Minutes'] as const;

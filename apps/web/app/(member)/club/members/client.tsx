@@ -391,7 +391,7 @@ function MembersInner({ initial }: { initial: MembersInitial | null }) {
         <div className="panel box members-empty">
           <p className="label">NO MEMBERS IN THE CLUB YET.</p>
           {isAdmin(s.roles) && (
-            <Link href="/run/admin" className="btn sm">
+            <Link href="/run/people" className="btn sm">
               Invite members
             </Link>
           )}
@@ -413,7 +413,6 @@ function MembersInner({ initial }: { initial: MembersInitial | null }) {
                   member={member}
                   index={i % PAGE_SIZE}
                   onOpen={handleOpenProfile}
-                  onMutated={handleRefreshList}
                   highlightQuery={qInput}
                 />
               ))}

@@ -14,11 +14,14 @@ export function BlogCard({
   onOpen,
   onVote,
   highlightQuery,
+  index = 0,
 }: {
   readonly post: BlogPost;
   readonly onOpen: (post: BlogPost) => void;
   readonly onVote?: (postId: number, delta: number) => void;
   readonly highlightQuery?: string;
+  /** Place in the list: staggers the entrance. */
+  readonly index?: number;
 }) {
   const [votes, setVotes] = useState(Number(post.upvotes ?? 31));
   const excerpt = post.subtitle || excerptFromMarkdown(post.body_md, 160);
@@ -47,7 +50,8 @@ export function BlogCard({
 
   return (
     <article
-      className="pn blog-card p-0 mb-6 flex [background:var(--panel)] [border:2px_solid_var(--line2)] cursor-pointer relative [transition:transform_0.14s_ease,_box-shadow_0.14s_ease]"
+      style={{ '--i': index % 20 } as React.CSSProperties}
+      className="pn blog-card blog-in p-0 mb-6 flex [background:var(--panel)] [border:2px_solid_var(--line2)] cursor-pointer relative [transition:transform_0.14s_ease,_box-shadow_0.14s_ease]"
       tabIndex={0}
       role="button"
       aria-label={`${post.title} by ${post.author_name || 'Alumnus'}. Read post.`}

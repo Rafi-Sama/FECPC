@@ -14,16 +14,7 @@ import { useStore } from '@/components/app/Store';
 import { MemberFace } from '@/components/app/shared/MemberFace';
 import { useOpenProfile } from '@/components/app/shared/ProfileProvider';
 import { TreasurerChat } from '@/components/app/finance/Chat';
-import {
-  canFully,
-  cleanWallets,
-  feesOf,
-  WALLET_PROVIDERS,
-  walletsOf,
-  type PayMethod,
-  type WalletProvider,
-} from '@fecpc/contracts';
-import { SaveForm } from '@/components/app/SaveBar';
+import { canFully, feesOf, walletsOf } from '@fecpc/contracts';
 import { useTab } from '@/lib/useTab';
 import { CONTRIBUTION, owes } from '@fecpc/content/member-area';
 import { fmtDate } from '@fecpc/content/site';
@@ -33,12 +24,7 @@ const financeInvoiceActionCls =
 
 const SLUGS: Record<string, string> = {
   dues: '',
-  Payments: 'payments',
-  Messages: 'messages',
-  'Member dues': 'member-dues',
   'My requests': 'my-requests',
-  Expenses: 'expenses',
-  'Club fund': 'club-fund',
   transparency: 'transparency',
 };
 const tk = (n: number) => '৳' + Math.round(Math.abs(n)).toLocaleString('en-US');
@@ -345,114 +331,6 @@ function PaymentModal({
         )}
       </div>
     </div>
-  );
-}
-
-/** Treasurer and President keep the wallets members pay into. A switched-off one is hidden from members. */
-function PaymentMethods() {
-  const { s, act } = useStore();
-  const saved = walletsOf(s.kv);
-  const [list, setList] = useState(saved);
-  const savedKey = JSON.stringify(saved);
-  useEffect(() => setList(JSON.parse(savedKey) as typeof saved), [savedKey]);
-  const set = (i: number, patch: Partial<PayMethod>) =>
-    setList((l) => l.map((w, j) => (j === i ? { ...w, ...patch } : w)));
-  return (
-    <SaveForm
-      className={financePanel}
-      label="Unsaved payment methods"
-      saveLabel="Save methods"
-      baselineKey={savedKey}
-      extraDirty={JSON.stringify(list) !== savedKey}
-      onDiscard={() => setList(saved)}
-      onSubmit={async () => {
-        const clean = cleanWallets(list);
-        if (typeof clean === 'string') return clean;
-        return act('setWallets', { wallets: clean });
-      }}
-    >
-      <header>
-        <span>Payment methods</span>
-        <small>members see the active ones when they pay</small>
-      </header>
-      {list.map((w, i) => (
-        <article
-          className="finance-invoice flex-wrap"
-          key={w.id + i}
-          style={{ opacity: w.active ? 1 : 0.6 }}
-        >
-          <div className="row [--g:8px] flex-wrap grow">
-            <select
-              className="input w-auto"
-              aria-label={`Method ${i + 1} wallet`}
-              value={w.provider}
-              onChange={(e) => set(i, { provider: e.target.value as WalletProvider })}
-            >
-              {WALLET_PROVIDERS.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-            <input
-              className="input mono flex-[1_1_150px]"
-              aria-label={`Method ${i + 1} number`}
-              inputMode="numeric"
-              required
-              pattern="01[3-9][0-9]{8}"
-              title="11 digits, starting 01"
-              placeholder="01XXXXXXXXX"
-              value={w.number}
-              onChange={(e) => set(i, { number: e.target.value.replace(/\D/g, '').slice(0, 11) })}
-            />
-            <input
-              className="input flex-[2_1_200px]"
-              aria-label={`Method ${i + 1} account holder`}
-              required
-              minLength={2}
-              maxLength={60}
-              placeholder="Personal · Club Treasurer"
-              value={w.account}
-              onChange={(e) => set(i, { account: e.target.value })}
-            />
-          </div>
-          <div className="row [--g:8px]">
-            <label className="row [--g:6px] cursor-pointer text-[14px]">
-              <input
-                type="checkbox"
-                checked={w.active}
-                onChange={(e) => set(i, { active: e.target.checked })}
-              />
-              Active
-            </label>
-            <button
-              type="button"
-              className="btn xs line"
-              disabled={list.length === 1}
-              onClick={() => setList((l) => l.filter((_, j) => j !== i))}
-            >
-              Remove
-            </button>
-          </div>
-        </article>
-      ))}
-      <div className="row [--g:8px] pt-3">
-        <button
-          type="button"
-          className="btn sm line"
-          disabled={list.length >= 10}
-          onClick={() =>
-            setList((l) => [
-              ...l,
-              { id: `new-${Date.now()}`, provider: 'bKash', number: '', account: '', active: true },
-            ])
-          }
-        >
-          + Add method
-        </button>
-        <button type="submit" className="btn sm">
-          Save methods
-        </button>
-      </div>
-    </SaveForm>
   );
 }
 
@@ -899,7 +777,6 @@ export default function Finance() {
               </section>
             )}
             {setsFee && <Fees />}
-            {canFully(s.roles, 'finance.wallets') && <PaymentMethods />}
             <div className="dues-row">
               <section className={financePanel}>
                 <header>

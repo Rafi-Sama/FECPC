@@ -4,7 +4,7 @@
 import { canFully, type SheetProblem } from '@fecpc/contracts';
 import { sheet as coreSheet } from '@fecpc/content/member-area';
 import { Fail, type Db } from './db.ts';
-import { need, type Actor, type Handler } from './rules.ts';
+import { audit, need, type Actor, type Handler } from './rules.ts';
 import { TZ } from './state.ts';
 
 type Picked = Omit<SheetProblem, 'club'>;
@@ -193,10 +193,11 @@ export const sheetHandlers: Record<string, Handler> = {
       );
       if (!r.rowCount) throw new Fail(404, 'That sheet does not exist.');
     }
-    await c.query(`insert into audit (who, what) values ($1, $2)`, [
-      a.name,
+    await audit(
+      c,
+      a,
       `${id === null ? 'published' : 'edited'} sheet "${title}" (${problems.length} problems)`,
-    ]);
+    );
     return `Sheet saved with ${problems.length} problems.`;
   },
   /** Any member proposes a sheet; the links are resolved now so reviewers see names and ratings. */
@@ -246,10 +247,11 @@ export const sheetHandlers: Record<string, Handler> = {
       `update sheet_suggestions set status = $2, sheet_id = $3, decided_by = $4, decided_at = now() where id = $1`,
       [g.id, publish ? 'published' : 'declined', sheetId, a.id],
     );
-    await c.query(`insert into audit (who, what) values ($1, $2)`, [
-      a.name,
+    await audit(
+      c,
+      a,
       `${publish ? 'published' : 'declined'} ${g.by}'s sheet suggestion "${g.title}"`,
-    ]);
+    );
     return publish ? `Published “${g.title}”.` : 'Suggestion declined.';
   },
   async sheetDelete(c, a, _p, i) {
@@ -259,10 +261,7 @@ export const sheetHandlers: Record<string, Handler> = {
       [Number(i.id) || 0],
     );
     if (!r.rowCount) throw new Fail(404, 'That sheet does not exist.');
-    await c.query(`insert into audit (who, what) values ($1, $2)`, [
-      a.name,
-      `deleted sheet "${r.rows[0].title}"`,
-    ]);
+    await audit(c, a, `deleted sheet "${r.rows[0].title}"`);
   },
 };
 
@@ -303,9 +302,6 @@ export const challengeHandlers: Record<string, Handler> = {
     );
     if (!r.rowCount) throw new Fail(404, 'That challenge does not exist or is not yours.');
     if (r.rows[0].by !== a.id)
-      await c.query(`insert into audit (who, what) values ($1, $2)`, [
-        a.name,
-        `deleted ${r.rows[0].by}'s challenge ${r.rows[0].problem}`,
-      ]);
+      await audit(c, a, `deleted ${r.rows[0].by}'s challenge ${r.rows[0].problem}`);
   },
 };

@@ -4,7 +4,6 @@ import { AvatarRing, TierBadge } from '@/components/app/shared/RatingBadge';
 import { useStore } from '@/components/app/Store';
 import { rankFor } from '@fecpc/contracts';
 import type { MemberSummary } from '@fecpc/contracts';
-import { AdminMenu } from './AdminMenu';
 import { HighlightMatch } from '@/components/app/alumni/HighlightMatch';
 import { KudosButton } from '@/components/app/shared/Kudos';
 
@@ -12,14 +11,12 @@ export function MemberCard({
   member,
   index = 0,
   onOpen,
-  onMutated,
   highlightQuery,
 }: {
   member: MemberSummary;
   /** Position in its page, for the staggered entry. */
   index?: number;
   onOpen: (id: string, trigger?: HTMLElement | null) => void;
-  onMutated?: () => void;
   highlightQuery?: string;
 }) {
   const { s, me, act } = useStore();
@@ -100,12 +97,6 @@ export function MemberCard({
               />
             </span>
           )}
-          <AdminMenu
-            userId={member.id}
-            memberName={member.name}
-            isAlumni={member.is_alumni}
-            onDone={onMutated}
-          />
         </div>
       </div>
 

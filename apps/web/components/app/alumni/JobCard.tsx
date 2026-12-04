@@ -65,10 +65,13 @@ export function JobCard({
   job,
   onOpenDetail,
   highlightQuery,
+  index = 0,
 }: {
   readonly job: AlumniJob;
   readonly onOpenDetail: (job: AlumniJob) => void;
   readonly highlightQuery?: string;
+  /** Place in the list: staggers the entrance. */
+  readonly index?: number;
 }) {
   const { text: statusText, isClosed, isSoon } = formatDeadlineStatus(job.deadline);
   const companyColor = deterministicColor(job.company);
@@ -87,7 +90,8 @@ export function JobCard({
 
   return (
     <article
-      className={`job ${job.source === 'fetched' ? 'fetched' : 'manual'} ${isClosed ? 'closed' : ''} ${isSoon ? 'soon' : ''} relative [background:var(--panel)] [border:2px_solid_var(--line2)] overflow-hidden flex flex-col cursor-pointer [transition:transform_0.14s_ease,_box-shadow_0.14s_ease]`}
+      style={{ '--i': index % 30 } as React.CSSProperties}
+      className={`job job-in ${job.source === 'fetched' ? 'fetched' : 'manual'} ${isClosed ? 'closed' : ''} ${isSoon ? 'soon' : ''} relative [background:var(--panel)] [border:2px_solid_var(--line2)] overflow-hidden flex flex-col cursor-pointer [transition:transform_0.14s_ease,_box-shadow_0.14s_ease]`}
       tabIndex={0}
       role="button"
       aria-label={`${job.title || job.role} at ${job.company}, ${job.location || 'Remote'}. ${statusText}. View details.`}

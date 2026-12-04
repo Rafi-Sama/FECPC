@@ -6,7 +6,7 @@ import { useTab } from '@/lib/useTab';
 import { Page, Seg } from '@/components/app/Shell';
 import { useStore } from '@/components/app/Store';
 import { AlumniTab } from './AlumniTab';
-import type { AlumniList } from './list';
+import { BLOGS_FIRST, JOBS_FIRST, prefetch, seen, type AlumniList } from './list';
 import { JobsTab } from './JobsTab';
 import { BlogsTab } from './BlogsTab';
 
@@ -26,7 +26,17 @@ const SUB_TABS: { key: AlumniSubTab; label: string }[] = [
 const BASE = '/club/alumni';
 const SLUGS: Record<AlumniSubTab, string> = { alumni: '', jobs: 'jobs', blogs: 'blogs' };
 
-function AlumniPageInner({ initial }: { initial?: AlumniList | null }) {
+type Seed = readonly [request: object, answer: unknown];
+
+function AlumniPageInner({ initial, seed }: { initial?: AlumniList | null; seed?: Seed }) {
+  // The route's first page from the server, kept where its tab looks first.
+  if (seed?.[1]) seen.set(JSON.stringify(seed[0]), seed[1]);
+  // Jobs and Blogs load in the background, so switching to them shows a list at once.
+  useEffect(() => {
+    prefetch(JOBS_FIRST);
+    prefetch(BLOGS_FIRST);
+  }, []);
+
   const router = useRouter();
   const searchParams = useSearchParams();
   const { counts } = useStore();
@@ -215,8 +225,8 @@ function AlumniPageInner({ initial }: { initial?: AlumniList | null }) {
 
 // No Suspense boundary: member pages render per request, where useSearchParams does not suspend. A boundary only
 // streamed the page behind a fallback and React's ~300 ms reveal throttle (docs/performance-audit.md).
-export function AlumniPage({ initial }: { initial?: AlumniList | null }) {
-  return <AlumniPageInner initial={initial} />;
+export function AlumniPage({ initial, seed }: { initial?: AlumniList | null; seed?: Seed }) {
+  return <AlumniPageInner initial={initial} seed={seed} />;
 }
 
 export default AlumniPage;

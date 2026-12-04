@@ -216,4 +216,13 @@ export class MemberAreaController {
   async exportMembers(@CurrentUser() user: RequestUser) {
     return exportMembers(user.id);
   }
+
+  /** The same CSV for the members picked on People → Members (`{ ids }`). Also audited. */
+  @Post('exports/members')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="fecpc-members.csv"')
+  @Header('Cache-Control', 'no-store')
+  async exportSome(@CurrentUser() user: RequestUser, @Body() body: unknown) {
+    return exportMembers(user.id, (body as { ids?: unknown } | null)?.ids);
+  }
 }

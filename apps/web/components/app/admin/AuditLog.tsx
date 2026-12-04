@@ -1,7 +1,15 @@
 'use client';
-// Admin → Audit log: every recorded action, newest first, by section, searchable, a day at a glance.
+// Run → People → Audit log: every recorded action, newest first, by section, searchable, a day at a glance.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AUDIT_AREAS, type AuditArea, type AuditEntry, type AuditPage } from '@fecpc/contracts';
+import {
+  AUDIT_AREAS,
+  posts,
+  postShort,
+  roleName,
+  type AuditArea,
+  type AuditEntry,
+  type AuditPage,
+} from '@fecpc/contracts';
 import { site } from '@/lib/site';
 
 const HUE: Record<AuditArea, string> = {
@@ -41,6 +49,27 @@ const time = (iso: string) =>
 
 export function AuditLog() {
   const [area, setArea] = useState<AuditArea | null>(null);
+  const [post, setPost] = useState('');
+  const [actors, setActors] = useState<AuditPage['actors']>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  // Each account under the post it holds today, or its role when it has none.
+  const tagOf = (a: AuditPage['actors'][number]) => (a.post ? postShort[a.post] : roleName[a.role]);
+  // Posts highest first; filtering by one reads every account that holds it.
+  const ORDER = [
+    'President',
+    ...posts.filter((p) => p !== 'member').map((p) => postShort[p]),
+    'Super Admin',
+    'Secretary',
+    'Treasurer',
+    'CP Head',
+    'Member',
+    'Alumni',
+  ];
+  const groups = new Map<string, AuditPage['actors']>();
+  for (const a of actors) groups.set(tagOf(a), [...(groups.get(tagOf(a)) ?? []), a]);
+  const postList = [...groups].sort(([x], [y]) => ORDER.indexOf(x) - ORDER.indexOf(y));
+  // Account ids, joined so the loader below only reruns when the set changes.
+  const who = (groups.get(post) ?? []).map((a) => a.id).join('\n');
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<AuditEntry[]>([]);
@@ -60,7 +89,13 @@ export function AuditLog() {
         const res = await fetch('/api/audit', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action: 'list', area, q: query, before }),
+          body: JSON.stringify({
+            action: 'list',
+            area,
+            q: query,
+            who: who ? who.split('\n') : [],
+            before,
+          }),
         });
         const j = await res.json();
         if (mine !== reqSeq.current) return;
@@ -68,6 +103,7 @@ export function AuditLog() {
         const page = j as AuditPage;
         setRows((r) => (before ? [...r, ...page.rows] : page.rows));
         setCounts(page.counts);
+        setActors(page.actors);
         setMore(page.more);
       } catch (e) {
         if (mine === reqSeq.current) setErr((e as Error).message);
@@ -75,7 +111,7 @@ export function AuditLog() {
         if (mine === reqSeq.current) setBusy(false);
       }
     },
-    [area, query],
+    [area, query, who],
   );
   useEffect(() => void load(), [load]);
   // Search as you type, a moment after the last key.
@@ -83,6 +119,34 @@ export function AuditLog() {
     const t = setTimeout(() => setQuery(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
+
+  // Every matching entry, not only the loaded pages, as CSV. A leading = + - @ would run as a formula.
+  const exportCsv = async () => {
+    const res = await fetch('/api/audit', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        action: 'list',
+        area,
+        q: query,
+        who: who ? who.split('\n') : [],
+        export: true,
+      }),
+    });
+    if (!res.ok) return setErr('The export failed.');
+    const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? "'" + v : v).replaceAll('"', '""')}"`;
+    const csv = [
+      ['When', 'Who', 'What', 'Section'],
+      ...((await res.json()) as AuditPage).rows.map((r) => [r.at, r.who, r.what, r.area]),
+    ]
+      .map((r) => r.map(cell).join(','))
+      .join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'audit-log.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
 
   const total = Object.values(counts).reduce((a, n) => a + (n ?? 0), 0);
   const days: [string, AuditEntry[]][] = [];
@@ -93,45 +157,60 @@ export function AuditLog() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex justify-between items-start gap-3 flex-wrap">
-        <div
-          className="al-areas flex flex-wrap gap-1.5 flex-[1_1_520px] min-w-0 max-[640px]:flex-nowrap max-[640px]:overflow-x-auto max-[640px]:[scrollbar-width:none] [&>button]:shrink-0"
-          role="tablist"
-          aria-label="Sections"
-        >
-          <button
-            role="tab"
-            aria-selected={!area}
-            className={!area ? 'on' : ''}
-            onClick={() => setArea(null)}
+    <div className="ws-fade">
+      <div className="flex gap-2.5 items-center flex-wrap mb-3">
+        <label className="ws-search relative m-0 flex-[1_1_220px]">
+          <span className="sr-only">Search the audit log</span>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="var(--dim)"
+            strokeWidth="1.8"
+            aria-hidden="true"
           >
-            All <b>{total}</b>
-          </button>
-          {AUDIT_AREAS.filter((a) => counts[a]).map((a) => (
-            <button
-              key={a}
-              role="tab"
-              aria-selected={area === a}
-              className={area === a ? 'on' : ''}
-              style={{ '--h': HUE[a] } as React.CSSProperties}
-              onClick={() => setArea(a)}
-            >
-              <i aria-hidden />
-              {a} <b>{counts[a]}</b>
-            </button>
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-4-4" />
+          </svg>
+          <input
+            className="input"
+            type="search"
+            placeholder="Search name, email or what"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </label>
+        <select
+          className="input sm w-auto"
+          aria-label="Filter by post"
+          value={post}
+          onChange={(e) => setPost(e.target.value)}
+        >
+          <option value="">Every post</option>
+          {postList.map(([tag, names]) => (
+            <option key={tag} value={tag}>
+              {tag} ({names.length === 1 ? names[0]!.name : `${names.length} people`})
+            </option>
           ))}
-        </div>
-        <input
-          className="input sm max-[640px]:w-full"
-          type="search"
-          placeholder="Search who or what"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          aria-label="Search the audit log"
-        />
+        </select>
+        <button className="btn sm line" onClick={exportCsv} disabled={!rows.length}>
+          Export CSV
+        </button>
       </div>
-      <p className="text-dim text-[14px]">Entries can't be edited or deleted, by anyone.</p>
+      <div className="ws-chips" role="group" aria-label="Sections">
+        <button className="ws-chip" aria-pressed={!area} onClick={() => setArea(null)}>
+          All<span>{total}</span>
+        </button>
+        {AUDIT_AREAS.filter((a) => counts[a]).map((a) => (
+          <button key={a} className="ws-chip" aria-pressed={area === a} onClick={() => setArea(a)}>
+            <i style={{ background: HUE[a] }} />
+            {a}
+            <span>{counts[a]}</span>
+          </button>
+        ))}
+      </div>
+      <p className="ws-help mb-1">Entries can&apos;t be edited or deleted, by anyone.</p>
 
       {err && (
         <p className="body bad" role="alert">
@@ -139,39 +218,57 @@ export function AuditLog() {
         </p>
       )}
       {!busy && !err && rows.length === 0 && (
-        <p className="p-8 text-center [color:var(--dim)] [border:1px_dashed_var(--line)]">
-          {query ? 'Nothing matches that search.' : 'Nothing recorded here yet.'}
-        </p>
+        <div className="ws-card ws-allclear">
+          <b>{query || post ? 'Nothing matches these filters' : 'Nothing recorded here yet'}</b>
+        </div>
       )}
-      {days.map(([k, list]) => (
-        <section
-          key={k}
-          className="[&_li+li]:[border-top:1px_solid_var(--line)] [&_ol]:[display:grid] [&_ol]:[border:1px_solid_var(--line)] [&_ol]:[background:var(--panel)] [&_li]:[display:grid] [&_li]:grid-cols-[52px_minmax(0,1fr)_auto] [&_li]:gap-3 [&_li]:items-baseline [&_li]:p-[10px_14px_10px_12px] [&_li]:[border-left:4px_solid_var(--h)] [&_li]:text-[15px] [&_time]:[font:14px_var(--f-label)] [&_time]:[color:var(--dim)] max-[641px]:[&_li]:grid-cols-[44px_minmax(0,1fr)]"
-        >
-          <h3 className="mb-2 [font:600_14px/1_var(--f-label)] text-mut uppercase tracking-[0.08em]">
-            {dayLabel(k)}
-          </h3>
-          <ol>
-            {list.map((r) => (
-              <li key={r.id} style={{ '--h': HUE[r.area] ?? HUE.Other } as React.CSSProperties}>
-                <time dateTime={r.at}>{time(r.at)}</time>
-                <span className="[overflow-wrap:anywhere]">
-                  <b>{r.who}</b> {r.what}
-                </span>
-                {!area && (
-                  <span className="[font:14px_var(--f-label)] [color:var(--h)] whitespace-nowrap max-[641px]:col-[2]">
-                    {r.area}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
-      ))}
+      <div className="ws-days">
+        {days.map(([k, list]) => (
+          <section key={k}>
+            <h3 className="label">
+              {dayLabel(k)} · {list.length}
+            </h3>
+            <div>
+              {list.map((r) => {
+                const c = { '--c': HUE[r.area] ?? HUE.Other } as React.CSSProperties;
+                return (
+                  <div key={r.id}>
+                    <button
+                      className="ws-arow"
+                      style={c}
+                      aria-expanded={openId === r.id}
+                      onClick={() => setOpenId(openId === r.id ? null : r.id)}
+                    >
+                      <time dateTime={r.at}>{time(r.at)}</time>
+                      <span>
+                        <b>{r.who}</b> {r.what}
+                      </span>
+                      {!area && <em>{r.area}</em>}
+                    </button>
+                    {openId === r.id && (
+                      <div className="ws-adet" style={c}>
+                        <span>Entry #{r.id}</span>
+                        {r.email && <span>{r.email}</span>}
+                        <span>
+                          {new Date(r.at).toLocaleString('en-GB', {
+                            timeZone: site.tz,
+                            dateStyle: 'full',
+                            timeStyle: 'medium',
+                          })}
+                        </span>
+                        <span>{r.area}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
       {more && (
         <button
-          className="btn sm line self-center"
-
+          className="btn sm line mx-auto mt-4 block"
           disabled={busy}
           onClick={() => load(rows.at(-1)?.id)}
         >

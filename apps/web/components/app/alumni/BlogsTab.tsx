@@ -8,6 +8,7 @@ import type { BlogPost } from '@fecpc/contracts';
 import { useStore } from '@/components/app/Store';
 import { can } from '@fecpc/contracts';
 
+import { BLOGS_FIRST, seen } from './list';
 import { filterChip, emptyPanel, listKicker } from '@/components/app/alumni/ui';
 
 const blogAction =
@@ -65,16 +66,18 @@ export function BlogsTab({
   const [sortOrder, setSortOrder] = useState<'latest' | 'best'>('best');
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const [posts, setPosts] = useState<BlogPost[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const kept = searchQuery
+    ? undefined
+    : (seen.get(JSON.stringify(BLOGS_FIRST)) as { posts: BlogPost[]; total: number } | undefined);
+  const [posts, setPosts] = useState<BlogPost[]>(kept?.posts ?? []);
+  const [total, setTotal] = useState(kept?.total ?? 0);
+  const [loading, setLoading] = useState(!kept);
 
   // Modals
   const [activePost, setActivePost] = useState<BlogPost | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingPost, setEditingPost] = useState<BlogPost | null>(null);
 
-  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Only the latest request may fill the list: an older, slower answer arriving later is dropped.
   const reqSeq = useRef(0);
   const onCountChangeRef = useRef(onCountChange);
@@ -98,21 +101,23 @@ export function BlogsTab({
     const mine = ++reqSeq.current;
     setLoading(true);
     try {
+      const req = JSON.stringify({
+        action: 'listBlogPosts',
+        q: q.trim() || undefined,
+        tag: selectedTopic !== 'All' ? selectedTopic : undefined,
+        sort: sortOrder,
+        pageSize: 20,
+      });
       const res = await fetch('/api/alumni', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          action: 'listBlogPosts',
-          q: q.trim() || undefined,
-          tag: selectedTopic !== 'All' ? selectedTopic : undefined,
-          sort: sortOrder,
-          pageSize: 20,
-        }),
+        body: req,
       });
 
       if (res.ok && mine === reqSeq.current) {
         const data = await res.json();
         if (mine !== reqSeq.current) return;
+        seen.set(req, data);
         setPosts(data.posts || []);
         setTotal(data.total || 0);
       }
@@ -123,15 +128,14 @@ export function BlogsTab({
     }
   }, [q, selectedTopic, sortOrder]);
 
-  // Debounce search
+  // Filters apply at once; only typing in the search box waits for a pause. A kept list refreshes in place.
+  const typed = useRef(q);
   useEffect(() => {
-    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-    searchDebounceRef.current = setTimeout(() => {
-      fetchPosts();
-    }, 250);
-    return () => {
-      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-    };
+    const wait = typed.current !== q;
+    typed.current = q;
+    if (!wait) return void fetchPosts();
+    const t = setTimeout(() => void fetchPosts(), 250);
+    return () => clearTimeout(t);
   }, [fetchPosts]);
 
   // The list holds the start of each post only; the reader shows the preview while the whole post loads.
@@ -358,8 +362,8 @@ export function BlogsTab({
               )}
             </div>
           ) : (
-            posts.map((p) => (
-              <BlogCard key={p.id} post={p} onOpen={handleOpenPost} highlightQuery={q} />
+            posts.map((p, i) => (
+              <BlogCard key={p.id} index={i} post={p} onOpen={handleOpenPost} highlightQuery={q} />
             ))
           )}
         </div>

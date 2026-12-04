@@ -99,6 +99,8 @@ export type Roster = Member & {
   /** Super Admin only. */ email?: string;
   suspended?: boolean;
   /** invited, has not set a password yet */ pending?: boolean;
+  /** Officers only: the last request from any of their sessions (ISO), null when none is live. */
+  seen?: string | null;
 };
 
 export type MemberExperience = {
@@ -141,6 +143,8 @@ export type AlumniJob = {
   source: 'fetched' | 'manual';
   fetched_at: string | null;
   posted_at?: string;
+  /** Closed early by its author: off the Jobs board, still in their listings. */
+  closed?: boolean;
   created_at: string;
   mine?: boolean;
 };
@@ -288,6 +292,8 @@ export type MemberProfile = MemberSummary & {
   phone?: string | null;
   /** Alumni-only payloads */
   available_for_questions?: boolean;
+  /** Alumni away until this day take no questions; questions come back on by themselves. */
+  away_until?: string | null;
   location?: string | null;
   interview_prep?: { id: number; title: string; created_at: string }[];
   interview_tips?: InterviewTip[];
@@ -448,6 +454,11 @@ export type Office = {
     status: string;
     mine: boolean;
     at: string;
+    /** The member who paid, the reason a rejected one was given, and who decided when. */
+    user: string;
+    note: string | null;
+    decidedBy: string | null;
+    decidedAt: string | null;
   }[];
   fund?: {
     accounts: (readonly [string, number])[];
@@ -481,20 +492,30 @@ export type Office = {
   suggestions?: { body: string; at: string }[];
   feedback?: { body: string; at: string }[];
   ops?: {
-    tasks: { id: number; title: string; who: string | null; due: string | null; col: string }[];
+    tasks: {
+      id: number;
+      title: string;
+      who: string | null;
+      due: string | null;
+      col: string;
+      notes: string;
+    }[];
     docs: {
       id: number;
       title: string;
       about: string;
       url: string;
+      folder: string;
+      /** Pinned to the top for the whole committee. */
+      pinned: boolean;
       /** Who added it; null once that account is deleted. */
       by: string | null;
       byId: string | null;
       /** YYYY-MM-DD */
       at: string;
     }[];
-    inventory: { id: number; name: string; holder: string | null }[];
-    reports: { growth: number[]; retention: number[]; solves: number[] };
+    /** `days`: whole days the holder has had it; null in the club room, or when it went out before this was recorded. */
+    inventory: { id: number; name: string; holder: string | null; days: number | null }[];
   };
 };
 export type AppState = {
@@ -716,4 +737,74 @@ export type CfRound = {
   delta: number;
   at: number;
   /** problems accepted during the round */ solved: number;
+};
+
+/** Run → Workspace → Reports: the club's year, every figure read from the database (committee only). */
+export type AnnualReport = {
+  year: number;
+  /** Years the club has data for, newest first. */
+  years: number[];
+  /** One entry per month of the year, up to this month. `active`: % of members who did anything that month. */
+  trend: { months: string[]; members: number[]; active: number[]; solves: number[] };
+  membership: {
+    total: number;
+    joined: number;
+    suspended: number;
+    alumni: number;
+    activeRate: number;
+    byBatch: { batch: number; n: number }[];
+    byDept: { dept: string; n: number }[];
+    bySquad: { squad: string; n: number }[];
+  };
+  contests: {
+    rounds: number;
+    entries: number;
+    contestants: number;
+    solved: number;
+    best: { id: string; name: string; contest: string; rank: number } | null;
+    gains: { id: string; name: string; delta: number; rounds: number }[];
+    solvers: { id: string; name: string; n: number }[];
+    promotions: { id: string; name: string; to: string; at: string }[];
+    winners: { event: string; place: number; name: string }[];
+    icpc: { name: string; coach: string | null; members: string[] }[];
+  };
+  events: {
+    list: {
+      id: string;
+      title: string;
+      type: string;
+      date: string;
+      status: string;
+      entries: number;
+      rating: number | null;
+      reviews: number;
+      certs: number;
+    }[];
+    entries: number;
+    people: number;
+    certs: number;
+    rating: number | null;
+  };
+  money: {
+    inflow: number;
+    outflow: number;
+    pending: number;
+    byMonth: { month: string; in: number; out: number }[];
+    byCategory: { category: string; total: number }[];
+    bySource: { label: string; total: number; n: number }[];
+    budgets: { name: string; plan: number; spent: number }[];
+  };
+  alumni: {
+    total: number;
+    available: number;
+    jobs: number;
+    posts: number;
+    companies: { company: string; n: number }[];
+  };
+  officers: {
+    people: { id: string; name: string; role: string; post: string | null }[];
+    tasksDone: { id: string; name: string; n: number }[];
+    helpers: { id: string; name: string; n: number }[];
+    docs: number;
+  };
 };

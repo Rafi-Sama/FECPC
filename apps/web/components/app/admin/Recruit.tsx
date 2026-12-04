@@ -1,8 +1,8 @@
 'use client';
-import { useMore } from '@/components/site/More';
-// Admin → Recruit: a list of recruitments (one shareable form per intake). Opening one shows its link, QR poster,
-// CSV import and the applicants, who are accepted or rejected one by one or in bulk.
-import { useEffect, useMemo, useState } from 'react';
+// Run → Desk → Recruit: one shareable form per intake, shown as cards. The open intake's header carries its link
+// and actions; below it the applicants are a list and the one being read, decided one by one, in bulk or from the
+// keyboard (J/K move, A accept, R reject, X select).
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   checkForm,
   CSV_TEMPLATE,
@@ -13,24 +13,15 @@ import {
   type RecruitForm,
   type RecruitLink,
 } from '@fecpc/contracts';
-import QR from '@/components/app/QR';
 import { useStore } from '@/components/app/Store';
 import { useConfirm, usePrompt } from '@/components/app/shared/PromptDialog';
 import { MailEditor, MailStatus } from '@/components/app/shared/MailEditor';
 import { site } from '@/lib/site';
 import { poster } from './poster';
-
-const applicantPane =
-  'max-[861px]:[.job-detail-modal_&]:[flex-basis:100%] max-[861px]:[.job-detail-modal_&]:p-[24px_20px] flex flex-col gap-5';
-
-const applicantHead =
-  '[&_.label]:mt-[4px] [&_.label]:normal-case [&_.label]:tracking-[0.02em] flex items-end justify-between gap-[12px_20px] flex-wrap';
+import { Cbx } from './parts';
 
 const checkLabel =
   '[&_input]:w-[18px] [&_input]:h-[18px] [&_input]:[accent-color:var(--acc)] [&_input]:cursor-pointer flex items-center gap-2.5 min-h-[40px] cursor-pointer';
-
-const rcBadgeCls =
-  'py-1.5 px-3 inline-flex items-baseline gap-1.5 [border:0] rounded-[999px] [background:color-mix(in_srgb,#d4a72c_22%,transparent)] text-hi font-label text-[14px] cursor-pointer [&_b]:text-[16px]';
 
 const urlOf = (l: RecruitLink) => `${location.origin}/apply/${l.token}`;
 const when = (iso: string) =>
@@ -56,26 +47,82 @@ const STATUS = [
   ['accepted', 'Accepted'],
   ['declined', 'Rejected'],
 ] as const;
+const TONE = { pending: 'action', accepted: 'good', declined: 'urgent' } as const;
+const WORD = { pending: 'To review', accepted: 'Accepted', declined: 'Rejected' } as const;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const initials = (n: string) =>
+  n
+    .split(' ')
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('');
 /** Applicants with no link: from the old join page, or kept when their link was deleted. */
 const EARLIER = 0;
 
+/** Accept (after a confirm: it creates accounts and sends email) or reject (an optional reason, for the log). */
+export function useDecideApplicants() {
+  const { act } = useStore();
+  const sure = useConfirm(),
+    ask = usePrompt();
+  return async (who: Applicant[], to: 'accepted' | 'declined') => {
+    const one = who.length === 1 ? who[0]! : null;
+    let reason: string | null = null;
+    if (to === 'accepted') {
+      const ok = await sure(
+        one ? `Accept ${one.name}?` : `Accept ${who.length} applicants?`,
+        one
+          ? `Creates their account and emails ${one.email} a link to set their password.`
+          : 'Each gets an account and an email with a link to set their password.',
+        one ? 'Accept' : `Accept ${who.length}`,
+      );
+      if (!ok) return false;
+    } else {
+      reason = await ask({
+        title: one ? `Reject ${one.name}?` : `Reject ${who.length} applicants?`,
+        label: 'Reason (optional). Saved in the audit log; applicants are not told.',
+        placeholder: 'e.g. not a student here',
+        confirmLabel: one ? 'Reject' : `Reject ${who.length}`,
+        maxLength: 200,
+        danger: true,
+      });
+      if (reason === null) return false;
+      if (reason.trim().length < 3) reason = '';
+    }
+    return one
+      ? act('decide', { kind: 'application', id: one.id, to, ...(reason ? { reason } : {}) })
+      : act('recruitDecide', { ids: who.map((a) => a.id), to, ...(reason ? { reason } : {}) });
+  };
+}
+
 export function Recruit() {
-  const { office, act } = useStore();
+  const { office, act, toast } = useStore();
   const sure = useConfirm();
   const { links, applicants } = office.recruit ?? { links: [], applicants: [] };
+  const earlier = applicants.filter((a) => a.link === null);
   const [open, setOpen] = useState<number | null>(null);
   const [edit, setEdit] = useState<RecruitLink | 'new' | null>(null);
   const [openNewest, setOpenNewest] = useState(false);
-  const earlier = applicants.filter((a) => a.link === null);
+  const [importing, setImporting] = useState(false);
+  const [mailing, setMailing] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  // A new recruitment opens straight away, so its link and QR are the next thing the officer sees.
+  // A new recruitment opens straight away, so its link is the next thing the officer sees.
   useEffect(() => {
     if (openNewest && links[0]) {
       setOpen(links[0].id);
       setOpenNewest(false);
     }
   }, [openNewest, links]);
+
+  // Without a pick: the first open intake with someone to review, else the newest.
+  const pickId =
+    open ??
+    (links.find((l) => l.open && l.pending)?.id ||
+      links[0]?.id ||
+      (earlier.length ? EARLIER : null));
+  const cur = pickId === EARLIER ? null : (links.find((l) => l.id === pickId) ?? null);
+  const list = pickId === null ? [] : applicants.filter((a) => a.link === (cur?.id ?? null));
 
   const remove = async (l: RecruitLink) => {
     const gone = l.pending + l.declined;
@@ -93,169 +140,12 @@ export function Recruit() {
   const close = async (l: RecruitLink) =>
     (await sure(`Close "${l.title}" now?`, 'Nobody can apply until you reopen it.', 'Close now')) &&
     act('recruitClose', { id: l.id });
-
-  const cur = open === EARLIER ? null : links.find((l) => l.id === open);
-  const editor = edit && (
-    <LinkEditor
-      link={edit === 'new' ? null : edit}
-      onClose={(saved) => {
-        if (saved && edit === 'new') setOpenNewest(true);
-        setEdit(null);
-      }}
-    />
-  );
-
-  if (open !== null && (cur || open === EARLIER))
-    return (
-      <>
-        <Detail
-          link={cur ?? null}
-          list={applicants.filter((a) => a.link === (cur?.id ?? null))}
-          back={() => setOpen(null)}
-          onEdit={() => cur && setEdit(cur)}
-          onClose={() => cur && close(cur)}
-          onDelete={() => cur && remove(cur)}
-        />
-        {editor}
-      </>
-    );
-
-  return (
-    <div className={applicantPane}>
-      <div className={applicantHead}>
-        <div>
-          <h2 className="h3">Recruitments</h2>
-          <p className="label">One link per intake. Open one to share it and review applicants.</p>
-        </div>
-        <button className="btn sm" onClick={() => setEdit('new')}>
-          + New recruitment
-        </button>
-      </div>
-
-      <MailStatus />
-
-      {links.length === 0 && (
-        <div className="[display:grid] gap-6 [justify-items:start] p-[clamp(20px,3vw,32px)] [background:var(--panel)] [border:1px_dashed_var(--line2)]">
-          <ol className="[&_li]:[display:grid] [&_li]:gap-1.5 [&_li]:[color:var(--mut)] [&_strong]:text-hi [display:grid] grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-5 w-full">
-            {[
-              ['Create a link', 'Pick the batch and how long it stays open.'],
-              ['Share it', 'Copy the link or print the QR poster.'],
-              ['Review', 'Accept or reject applicants; accepted ones get an email.'],
-            ].map(([t, d], n) => (
-              <li key={t}>
-                <span className="[display:grid] [place-items:center] w-[32px] h-[32px] rounded-[50%] [background:var(--acc)] text-on font-label text-[15px]">
-                  {n + 1}
-                </span>
-                <strong>{t}</strong>
-                <span>{d}</span>
-              </li>
-            ))}
-          </ol>
-          <button className="btn" onClick={() => setEdit('new')}>
-            Create the first recruitment
-          </button>
-        </div>
-      )}
-
-      <ul className="[display:grid] gap-3">
-        {links.map((l) => {
-          const total = l.pending + l.accepted + l.declined;
-          return (
-            <li
-              key={l.id}
-              className={`rc-row${l.open ? ' is-open [&_.rc-row-status]:text-[#1a7f37]' : ''}`}
-            >
-              <button className="rc-row-main" onClick={() => setOpen(l.id)}>
-                <span className="rc-row-status">
-                  <i aria-hidden />
-                  {l.open ? `Open · ${left(l.closes)}` : `Closed ${day(l.closes)}`}
-                </span>
-                <span className="rc-row-title">{l.title}</span>
-                <span className="rc-row-meta">
-                  Batch {l.batch} · {plural(total, 'applicant')} · by {l.by}
-                </span>
-                {total > 0 && (
-                  <span
-                    className="flex h-1.5 max-w-80 mt-1 rounded-[3px] overflow-hidden bg-line [&_.p]:bg-[#d4a72c] [&_.a]:bg-[#2da44e] [&_.d]:bg-bad"
-                    aria-hidden
-                  >
-                    <i className="p" style={{ flex: l.pending }} />
-                    <i className="a" style={{ flex: l.accepted }} />
-                    <i className="d" style={{ flex: l.declined }} />
-                  </span>
-                )}
-              </button>
-              <div className="rc-row-side">
-                {l.pending > 0 ? (
-                  <button className={rcBadgeCls} onClick={() => setOpen(l.id)}>
-                    <b>{l.pending}</b> to review
-                  </button>
-                ) : (
-                  <span className="label dim">{total ? 'all reviewed' : 'no applicants yet'}</span>
-                )}
-                <div className="rc-row-actions">
-                  <button className="btn xs line" onClick={() => setEdit(l)}>
-                    {l.open ? 'Edit' : 'Reopen'}
-                  </button>
-                  {l.open && (
-                    <button className="btn xs line" onClick={() => close(l)}>
-                      Close
-                    </button>
-                  )}
-                  <button
-                    className="btn xs line hover:text-bad hover:border-bad"
-                    onClick={() => remove(l)}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            </li>
-          );
-        })}
-        {earlier.length > 0 && (
-          <li className="rc-row">
-            <button className="rc-row-main" onClick={() => setOpen(EARLIER)}>
-              <span className="rc-row-status">Before recruitment links</span>
-              <span className="rc-row-title">Earlier applications</span>
-              <span className="rc-row-meta">{plural(earlier.length, 'applicant')}</span>
-            </button>
-            <div className="rc-row-side">
-              {earlier.some((a) => a.status === 'pending') && (
-                <button className={rcBadgeCls} onClick={() => setOpen(EARLIER)}>
-                  <b>{earlier.filter((a) => a.status === 'pending').length}</b> to review
-                </button>
-              )}
-            </div>
-          </li>
-        )}
-      </ul>
-      {editor}
-    </div>
-  );
-}
-
-function Detail({
-  link,
-  list,
-  back,
-  onEdit,
-  onClose,
-  onDelete,
-}: {
-  link: RecruitLink | null;
-  list: Applicant[];
-  back: () => void;
-  onEdit: () => void;
-  onClose: () => void;
-  onDelete: () => void;
-}) {
-  const { toast, act } = useStore();
-  const [importing, setImporting] = useState(false);
-  const [mailing, setMailing] = useState(false);
   const copy = (l: RecruitLink) =>
     navigator.clipboard.writeText(urlOf(l)).then(
-      () => toast('Link copied.'),
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1600);
+      },
       () => toast('Copy failed. Select the link and copy it.', 'bad'),
     );
   const png = (l: RecruitLink) =>
@@ -291,113 +181,179 @@ function Detail({
     }
     await copy(l); // no share sheet on this device: the link is the next best thing
   };
+  const item = (label: string, run: () => unknown, bad = false) => (
+    <button
+      className={bad ? 'bad' : undefined}
+      onClick={() => {
+        setMenu(false);
+        run();
+      }}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <div className={applicantPane}>
-      <button
-        className="self-start [background:none] [border:0] p-[6px_0] [color:var(--mut)] font-label text-[14px] cursor-pointer hover:text-acc focus-visible:text-acc"
-        onClick={back}
-      >
-        ← All recruitments
-      </button>
-      <div className={applicantHead}>
-        <div>
-          {link && (
-            <span className={`rc-row-status${link.open ? ' on' : ''}`}>
-              <i aria-hidden />
-              {link.open ? `Open until ${when(link.closes)}` : `Closed ${when(link.closes)}`}
-            </span>
-          )}
-          <h2 className="h2 mt-1.5 wrap-anywhere">{link?.title ?? 'Earlier applications'}</h2>
-          <p className="label">
-            {link
-              ? `Batch ${link.batch} · created by ${link.by} on ${day(link.at)}`
-              : 'From the old join page, or from deleted recruitments.'}
-          </p>
-        </div>
-        {link && (
-          <div className="rc-row-actions">
-            {link.open && (
-              <button className="btn xs line" onClick={onEdit}>
-                Edit
-              </button>
-            )}
-            <button className="btn xs line" onClick={() => setMailing(true)}>
-              Acceptance email
-            </button>
-            {link.open && (
-              <button className="btn xs line" onClick={onClose}>
-                Close now
-              </button>
-            )}
-            <button className="btn xs line hover:text-bad hover:border-bad" onClick={onDelete}>
-              Delete
-            </button>
-          </div>
-        )}
-      </div>
-
-      {link &&
-        (link.open ? (
-          <section className="flex gap-6 items-center p-5 [background:var(--panel)] [border:1px_solid_var(--line)] max-[721px]:flex-col max-[721px]:items-start">
-            <div className="p-2 [background:#fff] [border:1px_solid_var(--line)] flex-none leading-[0]">
-              <QR text={urlOf(link)} size={136} />
-            </div>
-            <div className="[&_.label]:normal-case [&_.label]:tracking-[0.02em] flex flex-col gap-2.5 min-w-0 flex-1">
-              <p className="h3">Share this link</p>
-              <p className="label">Applicants can scan the QR or open the link on any phone.</p>
-              <div className="[&_.input]:font-label [&_.input]:text-[14px] [&_.input]:min-w-0 flex gap-2 max-w-[560px]">
-                <input
-                  className="input sm"
-                  readOnly
-                  value={urlOf(link)}
-                  onFocus={(e) => e.target.select()}
-                  aria-label="Recruitment link"
-                />
-                <button className="btn sm" onClick={() => copy(link)}>
-                  Copy
-                </button>
-              </div>
-              <div className="rc-row-actions">
-                <button className="btn xs" onClick={() => share(link)}>
-                  Share
-                </button>
-                <button className="btn xs line" onClick={() => download(link)}>
-                  Download QR poster
-                </button>
-                <a className="btn xs line" href={urlOf(link)} target="_blank" rel="noreferrer">
-                  Preview form ↗
-                </a>
-              </div>
-            </div>
-          </section>
-        ) : (
-          <section className="flex gap-6 items-center p-5 [background:var(--panel)] [border:1px_solid_var(--line)] justify-between flex-wrap [&&]:border-dashed max-[721px]:flex-col max-[721px]:items-start closed">
-            <p className="body">This link is closed, so nobody can apply.</p>
-            <button className="btn sm" onClick={onEdit}>
-              Reopen
-            </button>
-          </section>
-        ))}
-
-      <div className={applicantHead}>
-        <h3 className="h3">Applicants</h3>
-        {link && (
-          <button className="btn xs line" onClick={() => setImporting(true)}>
-            Import CSV
-          </button>
-        )}
-      </div>
+    <div className="ws-fade">
       <MailStatus />
-      <Applicants list={list} />
-      {importing && link && <ImportCsv link={link} onClose={() => setImporting(false)} />}
-      {mailing && link && (
+      <div className="ws-intakes">
+        {links.map((l) => (
+          <Intake
+            key={l.id}
+            on={l.id === pickId}
+            pick={() => setOpen(l.id)}
+            tag={l.open ? ['Open', 'good'] : ['Closed', 'info']}
+            when={l.open ? left(l.closes) : day(l.closes)}
+            title={l.title}
+            r={l.pending}
+            a={l.accepted}
+            x={l.declined}
+          />
+        ))}
+        {earlier.length > 0 && (
+          <Intake
+            on={pickId === EARLIER}
+            pick={() => setOpen(EARLIER)}
+            tag={['Before links', 'info']}
+            when=""
+            title="Earlier applications"
+            r={earlier.filter((a) => a.status === 'pending').length}
+            a={earlier.filter((a) => a.status === 'accepted').length}
+            x={earlier.filter((a) => a.status === 'declined').length}
+          />
+        )}
+        <button className="ws-intk add" onClick={() => setEdit('new')}>
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span className="t">New recruitment</span>
+          <small>one link per intake</small>
+        </button>
+      </div>
+
+      {pickId === null ? (
+        <div className="ws-card ws-allclear">
+          <b>No recruitments yet</b>
+          <span className="ws-help">
+            Create a link, share it or print its QR poster, then review who applies
+          </span>
+          <button className="btn sm" onClick={() => setEdit('new')}>
+            Create the first recruitment
+          </button>
+        </div>
+      ) : (
+        <>
+          <section className="ws-card-strong ws-ikhead">
+            <div className="flex-[1_1_260px] min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2>{cur?.title ?? 'Earlier applications'}</h2>
+                {cur && (
+                  <span className={`ws-tag ${cur.open ? 'good' : 'info'}`}>
+                    {cur.open ? 'Open' : 'Closed'}
+                  </span>
+                )}
+              </div>
+              <div className="sub">
+                {cur
+                  ? `Batch ${cur.batch} · ${plural(list.length, 'applicant')} · by ${cur.by} · ${cur.open ? `open until ${when(cur.closes)}` : `closed ${when(cur.closes)}`}`
+                  : 'From the old join page, or from deleted recruitments'}
+              </div>
+            </div>
+            {cur?.open && (
+              <div className="ws-linkbox">
+                <span title={urlOf(cur)}>{urlOf(cur).replace(/^https?:\/\//, '')}</span>
+                <button
+                  onClick={() => copy(cur)}
+                  style={copied ? { color: 'var(--ws-good)' } : undefined}
+                >
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            )}
+            {cur && (
+              <button
+                className="btn xs line"
+                onClick={() => (cur.open ? close(cur) : setEdit(cur))}
+              >
+                {cur.open ? 'Close now' : 'Reopen'}
+              </button>
+            )}
+            {cur && (
+              <button className="btn xs ghost" onClick={() => setMailing(true)}>
+                Acceptance email
+              </button>
+            )}
+            {cur && (
+              <div className="ws-menu-wrap">
+                <button
+                  className="ws-ibtn"
+                  aria-label="More actions"
+                  aria-expanded={menu}
+                  onClick={() => setMenu(!menu)}
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="5" cy="12" r="1.8" />
+                    <circle cx="12" cy="12" r="1.8" />
+                    <circle cx="19" cy="12" r="1.8" />
+                  </svg>
+                </button>
+                {menu && (
+                  <div className="ws-menu">
+                    {cur.open && item('Edit', () => setEdit(cur))}
+                    {item('Import applicants (CSV)', () => setImporting(true))}
+                    {cur.open && item('Share', () => share(cur))}
+                    {cur.open && item('Download QR poster', () => download(cur))}
+                    {cur.open && (
+                      <a
+                        href={urlOf(cur)}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() => setMenu(false)}
+                      >
+                        Preview form ↗
+                      </a>
+                    )}
+                    {item('Delete this recruitment…', () => remove(cur), true)}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+          <Applicants key={pickId} list={list} />
+        </>
+      )}
+
+      {edit && (
+        <LinkEditor
+          link={edit === 'new' ? null : edit}
+          onClose={(saved) => {
+            if (saved && edit === 'new') setOpenNewest(true);
+            setEdit(null);
+          }}
+        />
+      )}
+      {importing && cur && <ImportCsv link={cur} onClose={() => setImporting(false)} />}
+      {mailing && cur && (
         <MailEditor
           kind="recruit"
-          title={`Acceptance email · ${link.title}`}
-          current={link.mail}
-          sample={{ ...MAIL_SAMPLE.recruit, recruitment: link.title, batch: String(link.batch) }}
-          onSave={(t) => act('recruitMail', { id: link.id, ...(t ?? { subject: '', html: '' }) })}
+          title={`Acceptance email · ${cur.title}`}
+          current={cur.mail}
+          sample={{ ...MAIL_SAMPLE.recruit, recruitment: cur.title, batch: String(cur.batch) }}
+          onSave={(t) => act('recruitMail', { id: cur.id, ...(t ?? { subject: '', html: '' }) })}
           onClose={() => setMailing(false)}
         />
       )}
@@ -405,280 +361,337 @@ function Detail({
   );
 }
 
+function Intake(p: {
+  on: boolean;
+  pick: () => void;
+  tag: readonly [string, string];
+  when: string;
+  title: string;
+  r: number;
+  a: number;
+  x: number;
+}) {
+  return (
+    <button className="ws-intk" aria-pressed={p.on} onClick={p.pick}>
+      <span className="flex justify-between items-center gap-2">
+        <span className={`ws-tag ${p.tag[1]}`}>{p.tag[0]}</span>
+        <small>{p.when}</small>
+      </span>
+      <span className="t">{p.title}</span>
+      <span className="ws-prog" aria-hidden="true">
+        <i style={{ flex: p.r, background: 'var(--acc)' }} />
+        <i style={{ flex: p.a, background: 'var(--ws-good)' }} />
+        <i style={{ flex: p.x, background: 'var(--ws-bad)' }} />
+      </span>
+      <small>
+        {p.r} to review · {p.a} in · {p.x} out
+      </small>
+    </button>
+  );
+}
+
 function Applicants({ list }: { list: Applicant[] }) {
-  const { act } = useStore();
-  const sure = useConfirm(),
-    ask = usePrompt();
-  const [status, setStatus] = useState<Applicant['status']>('pending');
+  const { office } = useStore();
+  const decide = useDecideApplicants();
+  const [status, setStatus] = useState<Applicant['status']>(
+    list.some((a) => a.status === 'pending') || !list.length ? 'pending' : 'accepted',
+  );
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [curId, setCurId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const needle = q.trim().toLowerCase();
-  const shown = list.filter(
-    (a) =>
-      a.status === status &&
-      (!needle ||
-        [a.name, a.sid, a.email, a.phone, a.dept].some((v) => v.toLowerCase().includes(needle))),
+  const shown = useMemo(
+    () =>
+      list.filter(
+        (a) =>
+          a.status === status &&
+          (!needle ||
+            [a.name, a.sid, a.email, a.phone, a.dept].some((v) =>
+              v.toLowerCase().includes(needle),
+            )),
+      ),
+    [list, status, needle],
   );
-  const [page, more] = useMore(shown, 40);
-  // Only pending applicants matching the filter can be picked. The box picks the rows on screen; picking every
-  // match (some not loaded yet) is a second, explicit step, and the confirmation says how many are off screen.
+  const cur = shown.find((a) => a.id === curId) ?? shown[0] ?? null;
   const sel = shown.filter((a) => picked.has(a.id));
-  const pageAll = status === 'pending' && page.length > 0 && page.every((a) => picked.has(a.id));
-  const everyMatch = sel.length === shown.length;
-  const offScreen = sel.length - page.filter((a) => picked.has(a.id)).length;
+  const allOn = status === 'pending' && shown.length > 0 && sel.length === shown.length;
   const toggle = (id: string) =>
     setPicked((p) => {
       const n = new Set(p);
       if (!n.delete(id)) n.add(id);
       return n;
     });
-
-  const decide = async (who: Applicant[], to: 'accepted' | 'declined') => {
-    const one = who.length === 1 ? who[0]! : null;
-    let reason: string | null = null;
-    if (to === 'accepted') {
-      const ok = await sure(
-        one ? `Accept ${one.name}?` : `Accept ${who.length} applicants?`,
-        one
-          ? `Creates their account and emails ${one.email} a link to set their password.`
-          : `Each gets an account and an email with a link to set their password.${offScreen > 0 ? ` ${offScreen} of them are not on screen.` : ''}`,
-        one ? 'Accept' : `Accept ${who.length}`,
-      );
-      if (!ok) return;
-    } else {
-      reason = await ask({
-        title: one
-          ? `Reject ${one.name}?`
-          : `Reject ${who.length} applicants?${offScreen > 0 ? ` (${offScreen} not on screen)` : ''}`,
-        label: 'Reason (optional). Saved in the audit log; applicants are not told.',
-        placeholder: 'e.g. not a student here',
-        confirmLabel: one ? 'Reject' : `Reject ${who.length}`,
-        maxLength: 200,
-        danger: true,
-      });
-      if (reason === null) return;
-      if (reason.trim().length < 3) reason = '';
-    }
+  const run = async (who: Applicant[], to: 'accepted' | 'declined') => {
+    if (busy || !who.length) return;
     setBusy(true);
-    const ok = one
-      ? await act('decide', {
-          kind: 'application',
-          id: one.id,
-          to,
-          ...(reason ? { reason } : {}),
-        })
-      : await act('recruitDecide', {
-          ids: who.map((a) => a.id),
-          to,
-          ...(reason ? { reason } : {}),
-        });
+    const ok = await decide(who, to);
     setBusy(false);
     if (ok) setPicked(new Set());
   };
 
+  // Keyboard review: J/K move, A accept, R reject, X select. Not while typing or while a dialog is open.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    const t = e.target as HTMLElement;
+    if (
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      /INPUT|TEXTAREA|SELECT/.test(t.tagName) ||
+      t.isContentEditable
+    )
+      return;
+    if (document.querySelector('[aria-modal="true"]')) return;
+    const i = cur ? shown.indexOf(cur) : -1;
+    const k = e.key.toLowerCase();
+    if (k === 'j' || k === 'k') {
+      const next = shown[Math.min(shown.length - 1, Math.max(0, i + (k === 'j' ? 1 : -1)))];
+      if (next) setCurId(next.id);
+    } else if (cur?.status === 'pending' && k === 'a') run([cur], 'accepted');
+    else if (cur?.status === 'pending' && k === 'r') run([cur], 'declined');
+    else if (cur?.status === 'pending' && k === 'x') toggle(cur.id);
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keys.current(e);
+    addEventListener('keydown', h);
+    return () => removeEventListener('keydown', h);
+  }, []);
+
+  const m = office.mail;
   const count = (st: Applicant['status']) => list.filter((a) => a.status === st).length;
   return (
-    <div className="rc-apps-wrap">
-      <div className="flex justify-between gap-3 flex-wrap">
-        <div className="rc-seg" role="tablist">
+    <>
+      <div className="flex gap-2.5 items-center flex-wrap mb-2.5">
+        <div className="ws-chips m-0" role="group" aria-label="Applicant status">
           {STATUS.map(([k, label]) => (
             <button
               key={k}
-              role="tab"
-              aria-selected={status === k}
-              className={status === k ? 'on' : ''}
+              className="ws-chip"
+              aria-pressed={status === k}
               onClick={() => {
                 setStatus(k);
                 setPicked(new Set());
+                setCurId(null);
               }}
             >
-              {label} <b>{count(k)}</b>
+              {label}
+              <span>{count(k)}</span>
             </button>
           ))}
         </div>
-        <input
-          className="input sm rc-search max-[721px]:w-full"
-          type="search"
-          placeholder="Name, ID, email or phone"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          aria-label="Search applicants"
-        />
-      </div>
-
-      {status === 'pending' && shown.length > 0 && (
-        <div className={`rc-bulk${sel.length ? ' on' : ''}`}>
-          <label className="inline-flex items-center gap-2.5 font-label text-[14px] cursor-pointer [&_input]:w-[18px] [&_input]:h-[18px] [&_input]:[accent-color:var(--acc)] [&_input]:cursor-pointer">
-            <input
-              type="checkbox"
-              checked={pageAll}
-              ref={(el) => {
-                if (el) el.indeterminate = sel.length > 0 && !pageAll;
-              }}
-              onChange={() =>
-                setPicked(pageAll ? new Set() : new Set([...sel, ...page].map((a) => a.id)))
-              }
-            />
-            {sel.length
-              ? `${sel.length} selected`
-              : page.length < shown.length
-                ? `Select the ${page.length} shown`
-                : `Select all ${shown.length}`}
-          </label>
-          {pageAll && shown.length > page.length && (
-            <button
-              type="button"
-              className="link text-[14px] [background:none] [border:0] cursor-pointer underline"
-              onClick={() => setPicked(everyMatch ? new Set() : new Set(shown.map((a) => a.id)))}
-            >
-              {everyMatch
-                ? `All ${shown.length} matching selected · clear`
-                : `Select all ${shown.length} matching`}
-            </button>
-          )}
-          {sel.length > 0 && (
-            <div className="rc-row-actions">
-              <button className="btn xs" disabled={busy} onClick={() => decide(sel, 'accepted')}>
-                Accept {sel.length}
-              </button>
-              <button
-                className="btn xs line"
-                disabled={busy}
-                onClick={() => decide(sel, 'declined')}
-              >
-                Reject {sel.length}
-              </button>
-              <button className="btn xs line" onClick={() => setPicked(new Set())}>
-                Clear
-              </button>
-            </div>
+        <label className="ws-search relative m-0 flex-[1_1_200px]">
+          <span className="sr-only">Search applicants</span>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="var(--dim)"
+            strokeWidth="1.8"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-4-4" />
+          </svg>
+          <input
+            className="input"
+            placeholder="Name, ID, email or phone"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </label>
+        <div className="ws-hint max-[640px]:hidden">
+          <span>
+            <span className="ws-kbd">J</span>
+            <span className="ws-kbd">K</span>move
+          </span>
+          {status === 'pending' && (
+            <>
+              <span>
+                <span className="ws-kbd">A</span>accept
+              </span>
+              <span>
+                <span className="ws-kbd">R</span>reject
+              </span>
+              <span>
+                <span className="ws-kbd">X</span>select
+              </span>
+            </>
           )}
         </div>
-      )}
+      </div>
 
-      {shown.length === 0 ? (
-        <p className="p-8 text-center [color:var(--dim)] [border:1px_dashed_var(--line)]">
-          {needle
-            ? 'Nobody matches that search.'
-            : status === 'pending'
-              ? 'Nobody is waiting for a decision.'
-              : 'None yet.'}
-        </p>
-      ) : (
-        <ul className="rc-apps">
-          {page.map((a) => (
-            <li key={a.id} className={`rc-app${picked.has(a.id) ? ' picked' : ''}`}>
-              {a.status === 'pending' && (
-                <input
-                  type="checkbox"
-                  className="rc-pick w-[18px] h-[18px] [accent-color:var(--acc)] cursor-pointer mt-5.5 max-[721px]:mt-3.5"
-                  checked={picked.has(a.id)}
-                  onChange={() => toggle(a.id)}
-                  aria-label={`Select ${a.name}`}
-                />
-              )}
-              {a.photo ? (
-                <img
-                  className="w-[64px] h-[64px] rounded-[50%] object-cover [background:var(--line)] max-[721px]:w-[48px] max-[721px]:h-[48px]"
-                  src={`/api/recruit/photo/${a.id}`}
-                  alt=""
-                  loading="lazy"
-                />
-              ) : (
-                <span
-                  className="w-[64px] h-[64px] rounded-[50%] object-cover [background:var(--line)] max-[721px]:w-[48px] max-[721px]:h-[48px] [display:grid] [place-items:center] font-label text-[20px] [color:var(--mut)]"
-                  title="No photo (imported from a CSV)"
-                >
-                  {a.name
-                    .split(' ')
-                    .map((w) => w[0])
-                    .slice(0, 2)
-                    .join('')}
-                </span>
-              )}
-              <div className="flex flex-col gap-[4px] min-w-0 [&_strong]:text-[17px] [&_strong]:text-hi">
-                <strong>{a.name}</strong>
-                <span className="[color:var(--dim)] text-[14px] font-label">
-                  {a.sid} · {a.dept} · Batch {a.batch}
-                </span>
-                <span className="rc-contact">
-                  <a href={`mailto:${a.email}`}>{a.email}</a>
-                  {a.phone && <a href={`tel:${a.phone}`}>{a.phone}</a>}
-                  {a.cf && (
+      <div className="ws-split">
+        <div className="ws-lpane">
+          <div className="ws-lhead">
+            {status === 'pending' && (
+              <Cbx
+                on={allOn}
+                label="Select all shown"
+                onClick={() => setPicked(allOn ? new Set() : new Set(shown.map((a) => a.id)))}
+              />
+            )}
+            {shown.length} shown
+          </div>
+          <div className="ws-lscroll">
+            {shown.map((a) => (
+              <div key={a.id} className={`ws-li${a.id === cur?.id ? ' on' : ''}`}>
+                {a.status === 'pending' && (
+                  <Cbx
+                    on={picked.has(a.id)}
+                    label={`Select ${a.name}`}
+                    onClick={() => toggle(a.id)}
+                  />
+                )}
+                <button onClick={() => setCurId(a.id)}>
+                  <span className="flex-1 min-w-0">
+                    <b>{a.name}</b>
+                    <small>
+                      {a.sid} · {a.dept}
+                    </small>
+                  </span>
+                  <span className={`ws-tag ${TONE[a.status]}`}>{WORD[a.status]}</span>
+                </button>
+              </div>
+            ))}
+            {shown.length === 0 && (
+              <p className="ws-help p-[28px_16px] text-center">
+                {needle
+                  ? 'Nobody matches that search'
+                  : status === 'pending'
+                    ? 'Nobody is waiting for a decision'
+                    : `Nobody ${status === 'accepted' ? 'accepted' : 'rejected'} yet`}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="ws-rpane">
+          {cur ? (
+            <div className="ws-app" key={cur.id}>
+              <div className="flex gap-4 items-center">
+                {cur.photo ? (
+                  <img className="ws-ini" src={`/api/recruit/photo/${cur.id}`} alt="" />
+                ) : (
+                  <span className="ws-ini" title="No photo (imported from a CSV)">
+                    {initials(cur.name)}
+                  </span>
+                )}
+                <div className="flex-1 min-w-0">
+                  <div className="text-[22px] font-semibold tracking-[-0.01em]">{cur.name}</div>
+                  <div className="ws-help">
+                    {cur.src === 'CSV import'
+                      ? 'Imported from CSV'
+                      : `Applied via ${cur.src || 'the form'}`}{' '}
+                    · {when(cur.at)}
+                  </div>
+                </div>
+                <span className={`ws-tag ${TONE[cur.status]}`}>{WORD[cur.status]}</span>
+              </div>
+              <dl className="ws-kv">
+                <dt>Student ID</dt>
+                <dd className="mono">{cur.sid}</dd>
+                <dt>Dept · batch</dt>
+                <dd>
+                  {cur.dept} · Batch {cur.batch}
+                </dd>
+                <dt>Email</dt>
+                <dd>
+                  <a href={`mailto:${cur.email}`}>{cur.email}</a>
+                </dd>
+                <dt>Phone</dt>
+                <dd>
+                  {cur.phone ? (
+                    <a href={`tel:${cur.phone}`}>{cur.phone}</a>
+                  ) : (
+                    <span className="ws-help">not given</span>
+                  )}
+                </dd>
+                <dt>Codeforces</dt>
+                <dd>
+                  {cur.cf ? (
                     <a
-                      href={`https://codeforces.com/profile/${encodeURIComponent(a.cf)}`}
+                      className="mono"
+                      href={`https://codeforces.com/profile/${encodeURIComponent(cur.cf)}`}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Codeforces @{a.cf}
+                      {cur.cf}
                     </a>
+                  ) : (
+                    <span className="ws-help">not given</span>
                   )}
-                </span>
-                {(a.why || a.answers.length > 0) && (
-                  <details className="rc-more">
-                    <summary>{plural(a.answers.length + (a.why ? 1 : 0), 'answer')}</summary>
-                    <dl>
-                      {a.why && (
-                        <div>
-                          <dt>What do you want to build or learn?</dt>
-                          <dd>{a.why}</dd>
-                        </div>
-                      )}
-                      {a.answers.map((x) => (
-                        <div key={x.q}>
-                          <dt>{x.q}</dt>
-                          <dd>{x.a}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </details>
-                )}
-                <span className="[color:var(--dim)] text-[14px]">
-                  {a.src === 'CSV import' ? 'Imported from CSV' : 'Applied'} {when(a.at)}
-                </span>
-              </div>
-              <div className="flex flex-col items-stretch gap-2 min-w-[96px] text-right max-[721px]:[grid-column:1_/_-1] max-[721px]:flex-row max-[721px]:flex-wrap max-[721px]:items-center max-[721px]:text-left">
-                {a.status === 'pending' ? (
+                </dd>
+              </dl>
+              {cur.why && (
+                <div>
+                  <p className="label mb-1.5">What do you want to build or learn?</p>
+                  <div className="ws-ans">{cur.why}</div>
+                </div>
+              )}
+              {cur.answers.map((x) => (
+                <div key={x.q}>
+                  <p className="label mb-1.5">{x.q}</p>
+                  <div className="ws-ans">{x.a}</div>
+                </div>
+              ))}
+              <div className="ws-appfoot">
+                {cur.status === 'pending' ? (
                   <>
                     <button
-                      className="btn xs"
+                      className="btn sm"
                       disabled={busy}
-                      onClick={() => decide([a], 'accepted')}
+                      onClick={() => run([cur], 'accepted')}
                     >
-                      Accept
+                      ✓ Accept
                     </button>
                     <button
-                      className="btn xs line"
+                      className="btn sm line danger"
                       disabled={busy}
-                      onClick={() => decide([a], 'declined')}
+                      onClick={() => run([cur], 'declined')}
                     >
                       Reject
                     </button>
+                    <small>
+                      {m?.ready
+                        ? `accepting sends the welcome email · ${Math.max(0, m.limit - m.sent)} left today`
+                        : 'accepting creates their account; email is not set up, so you share the link'}
+                    </small>
                   </>
                 ) : (
-                  <>
-                    <span className={`rc-verdict ${a.status}`}>
-                      {a.status === 'accepted' ? '✓ Accepted' : '✕ Rejected'}
-                    </span>
-                    {a.decidedBy && (
-                      <span className="[color:var(--dim)] text-[14px]">by {a.decidedBy}</span>
-                    )}
-                    {a.reason && (
-                      <span className="max-w-[28ch] text-[14px] [color:var(--mut)] italic">
-                        “{a.reason}”
-                      </span>
-                    )}
-                  </>
+                  <small>
+                    Decided · {WORD[cur.status]}
+                    {cur.decidedBy ? ` by ${cur.decidedBy}` : ''}
+                    {cur.reason ? ` · “${cur.reason}”` : ''}
+                  </small>
                 )}
               </div>
-            </li>
-          ))}
-        </ul>
+            </div>
+          ) : (
+            <div className="ws-allclear m-auto">
+              <b>Pick someone on the left</b>
+              <span className="ws-help">or press J to start</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {sel.length > 0 && (
+        <div className="ws-bulk" role="region" aria-label="Bulk actions">
+          <span>{sel.length} selected</span>
+          <button className="go" disabled={busy} onClick={() => run(sel, 'accepted')}>
+            Accept {sel.length}
+          </button>
+          <button disabled={busy} onClick={() => run(sel, 'declined')}>
+            Reject {sel.length}
+          </button>
+          <button onClick={() => setPicked(new Set())}>Clear</button>
+        </div>
       )}
-      {more}
-    </div>
+    </>
   );
 }
 

@@ -38,8 +38,9 @@ export class AuditService {
     );
     // The admin panel's log reads `audit`; mirror a readable line there so every event is visible.
     await this.db.query(
-      `INSERT INTO audit (who, what, area)
-       VALUES (coalesce((SELECT name FROM users WHERE id = $1), 'System'), $2, 'Security & settings')`,
+      `INSERT INTO audit (who, email, what, area)
+       VALUES (coalesce((SELECT name FROM users WHERE id = $1), 'System'), (SELECT email FROM users WHERE id = $1),
+               $2, 'Security & settings')`,
       [
         params.actorId ?? null,
         READABLE[params.action] ?? `${params.action} (${params.entityType} ${params.entityId})`,

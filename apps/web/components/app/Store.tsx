@@ -112,7 +112,7 @@ export function StoreProvider({
         if (gain > 0) toast(`+${gain} XP`);
         if (level(total(next)).lv > level(total(before)).lv)
           toast(`LEVEL UP · ${level(total(next)).title}`, 'big');
-        if (j.info) setNotice(j.info);
+        if (typeof j.info === 'string' && j.info) setNotice(j.info); // handlers that return data say nothing
         take(mine, next);
         return true;
       } catch {

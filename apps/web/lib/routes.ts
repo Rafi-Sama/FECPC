@@ -5,7 +5,7 @@
 const LEGACY: Record<string, string> = {
   '': '/today',
   ops: '/run/workspace',
-  admin: '/run/admin',
+  admin: '/run/desk',
   sheets: '/train/sheets',
   contests: '/train/contests',
   'contest-day': '/train/contests/contest-day',
@@ -50,6 +50,36 @@ export function legacyPath(path: string, search: URLSearchParams): string | null
   }
   const q = search.toString();
   return `${base}${rest}${q ? `?${q}` : ''}`;
+}
+
+/** The old Admin page was split into Desk and People: where each of its tabs lives now. */
+const ADMIN: Record<string, string> = {
+  '': '/run/desk',
+  recruit: '/run/desk/recruit',
+  requests: '/run/desk/profile-changes',
+  xp: '/run/desk/xp',
+  members: '/run/people',
+  permissions: '/run/people/permissions',
+  'audit-log': '/run/people/audit-log',
+};
+/** The current URL for an old /run/admin one, or null when it is not one. */
+export function adminPath(path: string): string | null {
+  const m = /^\/run\/admin(?:\/([^/]+))?\/?$/.exec(path);
+  return m ? (ADMIN[m[1] ?? ''] ?? '/run/desk') : null;
+}
+
+/** Finance's officer tabs moved to Run → Treasury: where each lives now. */
+const TREASURY: Record<string, string> = {
+  payments: '/run/treasury',
+  expenses: '/run/treasury/expenses',
+  'member-dues': '/run/treasury/member-dues',
+  messages: '/run/treasury/messages',
+  'club-fund': '/run/treasury/club-fund',
+};
+/** The current URL for an old /club/finance officer tab, or null when it is not one. */
+export function treasuryPath(path: string): string | null {
+  const m = /^\/club\/finance\/([^/]+)\/?$/.exec(path);
+  return (m && TREASURY[m[1]!]) ?? null;
 }
 
 /** Public pages: everything else is for signed-in members, and a visitor is sent to /login instead. */

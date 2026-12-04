@@ -1237,3 +1237,34 @@ create table if not exists finance_messages (
 );
 create index if not exists finance_messages_member on finance_messages (member, id);
 create index if not exists finance_messages_unread on finance_messages (member) where read_at is null;
+-- Workspace (Run → Workspace): task notes, document folders and a shared pin, and since when equipment is out.
+ALTER TABLE committee_tasks ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS folder text NOT NULL DEFAULT 'Events';
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS pinned boolean NOT NULL DEFAULT false;
+ALTER TABLE inventory ADD COLUMN IF NOT EXISTS held_since timestamptz;
+
+-- 28. The audit log keeps the actor's email next to their name: names repeat, emails do not. Entries written
+-- before this get it only where their name matches exactly one account; the rest keep a name alone.
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS email text;
+CREATE INDEX IF NOT EXISTS audit_email ON audit (email, id DESC);
+CREATE OR REPLACE FUNCTION audit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' OR NEW.who IS DISTINCT FROM OLD.who OR NEW.what IS DISTINCT FROM OLD.what
+     OR NEW.at IS DISTINCT FROM OLD.at
+     OR (NEW.area IS DISTINCT FROM OLD.area AND coalesce(OLD.area, 'Other') <> 'Other')
+     OR (NEW.email IS DISTINCT FROM OLD.email AND OLD.email IS NOT NULL) THEN
+    RAISE EXCEPTION 'audit is append-only';
+  END IF;
+  RETURN NEW;
+END $$;
+UPDATE audit x SET email = u.email FROM users u
+ WHERE x.email IS NULL AND u.name = x.who AND u.email IS NOT NULL
+   AND (SELECT count(*) FROM users v WHERE v.name = x.who) = 1;
+
+-- Treasury: the treasurer records dues paid in cash (verified on the spot, no wallet statement).
+alter table payments drop constraint if exists payments_via_check;
+alter table payments add constraint payments_via_check check (via in ('bKash','Nagad','Rocket','Upay','Cash'));
+
+-- Alumni desk: a job closed early leaves the Jobs board; an alumnus away until a date takes no questions until then.
+alter table alumni_jobs add column if not exists closed_at timestamptz;
+alter table users add column if not exists away_until date;

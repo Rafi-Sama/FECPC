@@ -80,7 +80,8 @@ export function progress(raw: Partial<Progress> | null): Progress {
 }
 
 const ROSTER = `json_build_object('id', id, 'no', member_no, 'name', name, 'handle', coalesce(nullif(cf_handle, ''), handle), 'cf_handle', nullif(coalesce(nullif(cf_handle, ''), handle), ''), 'batch', batch, 'dept', dept, 'squad', squad, 'role', title, 'is_alumni', role = 'alumni', 'rating', coalesce(cf_rating, rating), 'cf_rating', coalesce(cf_rating, nullif(rating, 0)), 'peak', peak,
-  'solved', greatest(problems_solved, solved), 'problems_solved', greatest(problems_solved, solved), 'avatar_url', case when avatar_key is null then avatar_url else '/api/avatars/' || id || '?v=' || avatar_key end, 'streak', greatest(current_streak, streak), 'current_streak', greatest(current_streak, streak), 'contests_participated', contests_participated, 'helper', helper, 'skills', skills, 'xp', solved * xp_rate('cfSolved', ${XP_DEFAULTS.cfSolved}) + vj_solved * xp_rate('vjSolved', ${XP_DEFAULTS.vjSolved}) + streak * xp_rate('streakDay', ${XP_DEFAULTS.streakDay}) + helper * xp_rate('helper', ${XP_DEFAULTS.helper}), 'roleKey', role, 'post', post, 'email', email, 'suspended', suspended, 'system', system, 'pending', not ${JOINED()})`;
+  'solved', greatest(problems_solved, solved), 'problems_solved', greatest(problems_solved, solved), 'avatar_url', case when avatar_key is null then avatar_url else '/api/avatars/' || id || '?v=' || avatar_key end, 'streak', greatest(current_streak, streak), 'current_streak', greatest(current_streak, streak), 'contests_participated', contests_participated, 'helper', helper, 'skills', skills, 'xp', solved * xp_rate('cfSolved', ${XP_DEFAULTS.cfSolved}) + vj_solved * xp_rate('vjSolved', ${XP_DEFAULTS.vjSolved}) + streak * xp_rate('streakDay', ${XP_DEFAULTS.streakDay}) + helper * xp_rate('helper', ${XP_DEFAULTS.helper}), 'roleKey', role, 'post', post, 'email', email, 'suspended', suspended, 'system', system, 'pending', not ${JOINED()},
+  'seen', (select max(s.last_seen_at) from sessions s where s.user_id = id))`;
 const EXPENSE = `json_build_object('id', 'EXP-' || e.id, 'by', e.by, 'name', w.name, 'what', e.what, 'amount', e.amount, 'event', e.event, 'status', e.status,
   'at', e.created_at, 'decidedAt', e.decided_at, 'decidedBy', (select d.name from users d where d.id = e.decided_by))`;
 // A challenge's solvers: the first ten since it was posted, ten from before, the member, and the two totals.
@@ -258,8 +259,9 @@ on conflict do nothing`;
 const OFFICE = `
 select
   case when $1 then (select coalesce(json_agg(json_build_object('id', 'PAY-' || p.id, 'name', u.name, 'label', p.label, 'amount', p.amount, 'via', p.via, 'paidTo', p.paid_to, 'trx', p.trx,
-      'sender', left(p.sender, 3) || '••••' || right(p.sender, 4), 'status', p.status, 'mine', p.user_id = $6, 'at', p.created_at) order by (p.status <> 'pending'), case when p.status = 'pending' then p.id end, p.id desc), '[]')
-    from (select * from payments order by (status <> 'pending'), id desc limit 500) p join users u on u.id = p.user_id) end as queue,
+      'sender', left(p.sender, 3) || '••••' || right(p.sender, 4), 'status', p.status, 'mine', p.user_id = $6, 'at', p.created_at,
+      'user', p.user_id, 'note', p.note, 'decidedBy', d.name, 'decidedAt', p.decided_at) order by (p.status <> 'pending'), case when p.status = 'pending' then p.id end, p.id desc), '[]')
+    from (select * from payments order by (status <> 'pending'), id desc limit 500) p join users u on u.id = p.user_id left join users d on d.id = p.decided_by) end as queue,
   case when $2 then (select coalesce(json_agg(${EXPENSE} order by e.id desc), '[]') from (select * from expenses order by id desc limit 200) e join users w on w.id = e.by) end as expenses,
   case when $3 then (select coalesce(json_agg(json_build_object('id', a.id::text, 'link', a.link_id, 'name', a.name, 'sid', a.sid, 'dept', a.dept, 'batch', a.batch,
       'email', a.email, 'phone', a.phone, 'cf', a.cf, 'why', a.why, 'answers', a.answers, 'src', a.src, 'status', a.status, 'reason', a.decline_reason,
@@ -309,12 +311,13 @@ select
   -- Waivers are no longer requested; ones already granted still settle their invoice.
   (select coalesce(json_agg(json_build_object('invoice', invoice_id, 'what', what, 'amount', amount, 'reason', reason, 'at', created_at)), '[]')
     from waiver_requests where user_id = $2 and status = 'waived') as waived,
-  case when $3 then (select coalesce(json_agg(json_build_object('id', id, 'title', title, 'who', who, 'due', to_char(due, 'YYYY-MM-DD'), 'col', col) order by due nulls last, id), '[]')
+  case when $3 then (select coalesce(json_agg(json_build_object('id', id, 'title', title, 'who', who, 'due', to_char(due, 'YYYY-MM-DD'), 'col', col, 'notes', notes) order by due nulls last, id), '[]')
     from committee_tasks) end as tasks,
-  case when $3 then (select coalesce(json_agg(json_build_object('id', d.id, 'title', d.title, 'about', d.about, 'url', d.url, 'by', u.name, 'byId', d.created_by,
+  case when $3 then (select coalesce(json_agg(json_build_object('id', d.id, 'title', d.title, 'about', d.about, 'url', d.url, 'folder', d.folder, 'pinned', d.pinned, 'by', u.name, 'byId', d.created_by,
       'at', to_char(d.created_at at time zone '${TZ}', 'YYYY-MM-DD')) order by d.id desc), '[]')
     from documents d left join users u on u.id = d.created_by) end as docs,
-  case when $3 then (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'holder', holder) order by id), '[]') from inventory) end as inventory`;
+  case when $3 then (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'holder', holder,
+      'days', ((now() at time zone '${TZ}')::date - (held_since at time zone '${TZ}')::date)) order by id), '[]') from inventory) end as inventory`;
 
 type Raw = Roster & {
   system: boolean;
@@ -342,9 +345,9 @@ export async function loadRoster(db: Db, userId: string): Promise<Roster[] | nul
     (row.members as Raw[])
       .filter((m) => (admin ? !m.system || role === 'super_admin' : !m.system && !m.suspended))
       // Emails only for the Super Admin, who appoints the President by email.
-      .map(({ system: _s, roleKey, suspended, pending, email, ...m }) => ({
+      .map(({ system: _s, roleKey, suspended, pending, email, seen, ...m }) => ({
         ...m,
-        ...(admin ? { roleKey, suspended, pending } : {}),
+        ...(admin ? { roleKey, suspended, pending, seen } : {}),
         ...(role === 'super_admin' ? { email } : {}),
       }))
   );
@@ -570,7 +573,6 @@ export async function loadState(
       tasks: money.tasks,
       docs: money.docs,
       inventory: money.inventory,
-      reports: data.reports,
     };
 
   // The inbox is derived from real records, so it can never claim something that did not happen.
@@ -634,7 +636,7 @@ export async function loadState(
       id: `n:fmsgw:${asked.at}`,
       cat: 'Finance',
       text: `${asked.n} message${asked.n > 1 ? 's' : ''} from members waiting for a reply`,
-      href: '/club/finance/messages',
+      href: '/run/treasury/messages',
       at: asked.at,
       tone: 'action',
     });
@@ -790,7 +792,7 @@ export async function loadState(
       id: `n:preqs:${office.profileRequests[0]!.id}`,
       cat: 'Admin',
       text: `${office.profileRequests.length} profile change request${office.profileRequests.length > 1 ? 's' : ''} to review`,
-      href: '/run/admin',
+      href: '/run/desk/profile-changes',
       at: office.profileRequests.at(-1)?.at ?? null,
       tone: 'action',
     });
@@ -800,7 +802,7 @@ export async function loadState(
       id: `n:queue:${waiting[0].id}`,
       cat: 'Finance',
       text: `${waiting.length} payment${waiting.length > 1 ? 's are' : ' is'} waiting for verification`,
-      href: '/club/finance',
+      href: '/run/treasury',
       at: waiting.at(-1)?.at ?? null,
       tone: 'action',
     });
@@ -816,7 +818,7 @@ export async function loadState(
       id: `n:exp:${mineToDecide[0]!.id}`,
       cat: 'Finance',
       text: `${mineToDecide.length} expense request${mineToDecide.length > 1 ? 's need' : ' needs'} a decision`,
-      href: '/club/finance',
+      href: '/run/treasury/expenses',
       tone: 'action',
     });
   const applied = (off.apps ?? []).filter((a: { status: string }) => a.status === 'pending');
@@ -825,7 +827,7 @@ export async function loadState(
       id: `n:app:${applied[0].id}`,
       cat: 'Admin',
       text: `${applied.length} application${applied.length > 1 ? 's' : ''} to review`,
-      href: '/run/admin',
+      href: '/run/desk/recruit',
       at: applied[0].at ?? null,
       tone: 'action',
     });

@@ -1000,10 +1000,6 @@
   color: var(--acc);
 }
 
-.matrix .me {
-  background: color-mix(in srgb, var(--acc) 12%, transparent);
-}
-
 .tier3 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
@@ -7418,47 +7414,7 @@ select.member-filter-ctrl {
   border-left-color: var(--bad);
 }
 
-.preq-new {
-  color: var(--hi);
-  font-weight: 600;
-  background: color-mix(in srgb, var(--acc) 8%, transparent);
-}
-
 /* Profile form (officer edit / member request) */
-
-.al-areas button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 1px solid var(--line2);
-  background: var(--panel);
-  color: var(--ink);
-  font: 14px/1.2 var(--f-label);
-  cursor: pointer;
-}
-
-.al-areas button i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--h);
-}
-
-.al-areas button b {
-  color: var(--dim);
-  font-weight: 600;
-}
-
-.al-areas button.on {
-  background: var(--acc);
-  border-color: var(--acc);
-  color: var(--on);
-}
-
-.al-areas button.on b {
-  color: var(--on);
-}
 
 /* Admin → Audit log */
 
@@ -15633,12 +15589,18 @@ button.td-line {
 .cm-ann-by {
   position: relative;
   z-index: 1;
+  /* clicks fall through to the row, except on the author's profile link */
+  pointer-events: none;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   margin-top: 6px;
   font-size: 13px;
   color: var(--mut);
+}
+
+.cm-ann-by > button {
+  pointer-events: auto;
 }
 
 /* Wiki (app/(member)/club/wiki): page list, article with a reading bar, read strip, suggestion modal and review list. */
@@ -17776,8 +17738,37 @@ button.td-line {
 .chat-pane .chat-pick {
   margin: auto;
 }
+/* Treasury → Messages: a third column on what the member owes and paid; quick replies above the box. */
+.chat-inbox.wide {
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) 260px;
+}
+.chat-about {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  border-left: 1px solid var(--line);
+}
+.chat-quick {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 12px 0;
+  background: var(--panel);
+}
+@media (max-width: 1100px) {
+  .chat-inbox.wide {
+    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  }
+  .chat-about {
+    display: none;
+  }
+}
 @media (max-width: 720px) {
-  .chat-inbox {
+  .chat-inbox,
+  .chat-inbox.wide {
     grid-template-columns: minmax(0, 1fr);
   }
   .chat-inbox[data-open] .chat-list,
@@ -18256,46 +18247,6 @@ select.input.sm {
     white-space: normal;
     padding-top: 4px;
   }
-}
-
-/* Permissions matrix: sections, a green tick for full authority, a word for partial grants. */
-.matrix .pm-group th {
-  padding: 22px 12px 8px;
-  text-align: left !important;
-  font: 600 12px var(--f-label);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--acc);
-  border-bottom: 1px solid var(--line2);
-  background: none;
-}
-.pm-yes {
-  color: var(--tone-good);
-  font-weight: 700;
-}
-.pm-part {
-  display: inline-block;
-  padding: 1px 6px;
-  border: 1px solid var(--tone-action);
-  color: var(--tone-action);
-  font: 12px var(--f-label);
-  letter-spacing: 0.04em;
-}
-.pm-no {
-  color: var(--dim);
-  opacity: 0.5;
-}
-.pm-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  font-size: 14px;
-  color: var(--mut);
-}
-.pm-legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 
 /* The phone tab bar sits outside the page's stacking context, so it would cover a modal's footer: hide it

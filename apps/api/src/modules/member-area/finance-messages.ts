@@ -2,7 +2,7 @@
 // (the Treasurer, the Super Admin) replies; a role that only views payments (the President) can read the threads.
 import { can, canFully } from '@fecpc/contracts';
 import { Fail, type Db } from './db.ts';
-import { need, type Actor, type Handler, type In } from './rules.ts';
+import { audit, need, type Actor, type Handler, type In } from './rules.ts';
 
 export type FinanceMessage = {
   id: number;
@@ -64,6 +64,29 @@ export const financeMessageHandlers: Record<string, Handler<unknown>> = {
       body,
     ]);
     return thread(c, a, member);
+  },
+  /** Treasury → Member dues → Remind: one message per member, each with their own amount, in their thread. */
+  async remindDues(c, a, _p, i) {
+    need(canFully(a.roles, 'payments.verify'), 'Only the treasurer sends reminders.');
+    const items = Array.isArray(i.items) ? (i.items as { member?: unknown; body?: unknown }[]) : [];
+    if (!items.length || items.length > 300) throw new Fail(400, 'Pick between 1 and 300 members.');
+    for (const x of items) {
+      const body = String(x.body ?? '').trim();
+      if (!body || body.length > 1000)
+        throw new Fail(400, 'Write a message of up to 1000 characters.');
+      const member = typeof x.member === 'string' ? x.member : '';
+      await officerFor(c, a, member);
+      await c.query(`insert into finance_messages (member, from_user, body) values ($1, $2, $3)`, [
+        member,
+        a.id,
+        body,
+      ]);
+    }
+    await audit(
+      c,
+      a,
+      `sent dues reminders to ${items.length} member${items.length === 1 ? '' : 's'}`,
+    );
   },
   async financeThread(c, a, _p, i) {
     const member = memberOf(a, i);

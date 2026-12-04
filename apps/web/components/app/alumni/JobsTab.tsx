@@ -5,6 +5,7 @@ import { JobCard } from './JobCard';
 import type { AlumniJob } from '@fecpc/contracts';
 import { useStore } from '@/components/app/Store';
 import { can } from '@fecpc/contracts';
+import { JOBS_FIRST, seen } from './list';
 
 // Opened on demand: the dialog's code loads when it is first shown.
 const JobDetailModal = dynamic(() => import('./JobDetailModal').then((m) => m.JobDetailModal));
@@ -31,14 +32,16 @@ export function JobsTab({
   const [sort, setSort] = useState<'soon' | 'new' | 'vac'>('soon');
   const [source, setSource] = useState<'' | 'manual' | 'fetched'>('');
 
-  const [jobs, setJobs] = useState<AlumniJob[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const kept = searchQuery
+    ? undefined
+    : (seen.get(JSON.stringify(JOBS_FIRST)) as { jobs: AlumniJob[]; total: number } | undefined);
+  const [jobs, setJobs] = useState<AlumniJob[]>(kept?.jobs ?? []);
+  const [total, setTotal] = useState(kept?.total ?? 0);
+  const [loading, setLoading] = useState(!kept);
 
   const [selectedJob, setSelectedJob] = useState<AlumniJob | null>(null);
   const [postModalOpen, setPostModalOpen] = useState(false);
 
-  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Only the latest request may fill the list: an older, slower answer arriving later is dropped.
   const reqSeq = useRef(0);
   const onCountChangeRef = useRef(onCountChange);
@@ -60,22 +63,24 @@ export function JobsTab({
       const mine = ++reqSeq.current;
       if (!offset) setLoading(true);
       try {
+        const req = JSON.stringify({
+          action: 'listAlumniJobs',
+          q: q.trim() || undefined,
+          type: jobType !== 'all' ? jobType : undefined,
+          sort,
+          source: source || undefined,
+          offset,
+        });
         const res = await fetch('/api/alumni', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            action: 'listAlumniJobs',
-            q: q.trim() || undefined,
-            type: jobType !== 'all' ? jobType : undefined,
-            sort,
-            source: source || undefined,
-            offset,
-          }),
+          body: req,
         });
 
         if (res.ok && mine === reqSeq.current) {
           const data = (await res.json()) as { jobs: AlumniJob[]; total: number };
           if (mine !== reqSeq.current) return;
+          if (!offset) seen.set(req, data);
           setJobs((prev) => (offset ? [...prev, ...(data.jobs || [])] : data.jobs || []));
           if (!offset || data.jobs?.length) {
             setTotal(data.total || 0);
@@ -91,15 +96,14 @@ export function JobsTab({
     [q, jobType, sort, source],
   );
 
-  // Debounced search trigger
+  // Filters apply at once; only typing in the search box waits for a pause. A kept list refreshes in place.
+  const typed = useRef(q);
   useEffect(() => {
-    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-    searchDebounceRef.current = setTimeout(() => {
-      fetchJobs();
-    }, 250);
-    return () => {
-      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-    };
+    const wait = typed.current !== q;
+    typed.current = q;
+    if (!wait) return void fetchJobs();
+    const t = setTimeout(() => void fetchJobs(), 250);
+    return () => clearTimeout(t);
   }, [fetchJobs]);
 
   // Sync activeJobId from props
@@ -248,7 +252,7 @@ export function JobsTab({
       </div>
 
       {/* Job Grid / Loading / Empty */}
-      {loading ? (
+      {loading && jobs.length === 0 ? (
         <div className="gr [display:grid] grid-cols-[repeat(auto-fill,_minmax(310px,_1fr))] gap-6">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div
@@ -259,8 +263,14 @@ export function JobsTab({
         </div>
       ) : jobs.length > 0 ? (
         <div className="gr [display:grid] grid-cols-[repeat(auto-fill,_minmax(310px,_1fr))] gap-6">
-          {jobs.map((job) => (
-            <JobCard key={job.id} job={job} onOpenDetail={handleOpenDetail} highlightQuery={q} />
+          {jobs.map((job, i) => (
+            <JobCard
+              key={job.id}
+              index={i}
+              job={job}
+              onOpenDetail={handleOpenDetail}
+              highlightQuery={q}
+            />
           ))}
           {jobs.length < total && (
             <button

@@ -20,9 +20,15 @@ export function need(ok: unknown, why = 'Your role cannot do that.'): asserts ok
   if (!ok) throw new Fail(403, why);
 }
 
-/** One readable line in the admin panel's audit log, in the action's transaction. */
-export const audit = (c: Db, a: Pick<Actor, 'name'>, what: string) =>
-  c.query(`insert into audit (who, what) values ($1, $2)`, [a.name, what]);
+/**
+ * One readable line in the officers' audit log, in the action's transaction. The name is kept as it was then; the
+ * email (unique, unlike names) says which account it was.
+ */
+export const audit = (c: Db, a: Pick<Actor, 'id' | 'name'>, what: string) =>
+  c.query(
+    `insert into audit (who, email, what) values ($1, (select email from users where id = $3), $2)`,
+    [a.name, what, a.id],
+  );
 
 /** A positive database id. */
 export const posInt = (v: unknown, what: string) => {

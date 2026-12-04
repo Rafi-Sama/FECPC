@@ -548,11 +548,6 @@ function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
       }
       aside={
         <div className="cm-actions">
-          {tab === 'Announcements' && canAnnounce && (
-            <button type="button" className="btn xs" onClick={() => setComposeOpen(true)}>
-              + Publish
-            </button>
-          )}
           <div className="shx-seg" role="tablist" aria-label="Community sections">
             <span
               className="shx-seg-ind"
@@ -574,6 +569,11 @@ function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
               </button>
             ))}
           </div>
+          {tab === 'Announcements' && canAnnounce && (
+            <button type="button" className="btn sm b" onClick={() => setComposeOpen(true)}>
+              + Publish
+            </button>
+          )}
         </div>
       }
     >

@@ -1,6 +1,12 @@
 // Every change a member or officer can make. One entry point, one transaction, one row lock on the acting user.
 // This is the only place that decides what a role may DO; the interface merely hides what would be refused here.
-import { APPROVAL_THRESHOLD, announcements, CONTRIBUTION, sheet } from '@fecpc/content/member-area';
+import {
+  APPROVAL_THRESHOLD,
+  announcements,
+  CONTRIBUTION,
+  DOC_FOLDERS,
+  sheet,
+} from '@fecpc/content/member-area';
 import { cols, volunteerShifts } from '@fecpc/content/training';
 import {
   can,
@@ -601,6 +607,36 @@ const handlers: Record<string, Handler<Progress>> = {
     );
     await submitPayment(c, a, i, inv);
   },
+  /** Treasury → Member dues → Paid in cash: the member's oldest open bill, recorded as verified by this officer. */
+  async cashPayment(c, a, _p, i) {
+    need(canFully(a.roles, 'payments.verify'), 'Only the Treasurer records payments.');
+    const member = key(i.member);
+    need(member !== a.id, 'Someone else must record your own payment.');
+    const st = await loadState(c, member);
+    need(st && !st.me.system, 'That member does not exist.');
+    const open = (
+      await c.query(
+        `select invoice_id from payments where user_id = $1 and status <> 'rejected'
+        union select invoice_id from waiver_requests where user_id = $1 and status = 'waived'`,
+        [member],
+      )
+    ).rows.map((r) => r.invoice_id as string);
+    const inv = st!.s.dues
+      .filter((d) => !open.includes(d.id))
+      .sort((x, y) => x.due.localeCompare(y.due))[0];
+    need(inv, 'That member has no open bill.');
+    const r = await c.query(
+      `insert into payments (user_id, invoice_id, label, amount, via, trx, sender, status, decided_by, decided_at)
+       values ($1, $2, $3, $4, 'Cash', $5, '', 'verified', $6, now()) on conflict do nothing returning id`,
+      [member, inv!.id, inv!.label, inv!.amount, `CASH-${inv!.id}-${member}`, a.id],
+    );
+    need(r.rows[0], 'That bill was paid a moment ago.');
+    await audit(
+      c,
+      a,
+      `recorded a cash payment PAY-${r.rows[0].id} from ${st!.me.name} for ${inv!.id} (${tk(inv!.amount)})`,
+    );
+  },
   async contribute(c, a, _p, i) {
     person(a);
     need(a.roles.includes('alumni'), 'Contributions are for alumni; members pay their dues.');
@@ -1009,9 +1045,31 @@ const handlers: Record<string, Handler<Progress>> = {
       to = String(i.to);
     if (kind === 'payment') {
       need(canFully(a.roles, 'payments.verify'), 'Only the Treasurer verifies payments.');
-      pick(to, ['verified', 'rejected'], 'decision');
+      pick(to, ['verified', 'rejected', 'pending'], 'decision');
       const n = /^PAY-(\d{1,9})$/.exec(id);
       need(n, 'That payment does not exist.');
+      // Back to waiting: undoes a verify or a reject. Not when the member has since paid the same bill again, nor for
+      // cash, which has no statement to check.
+      if (to === 'pending') {
+        const r = await c.query(
+          `update payments p set status = 'pending', decided_by = null, note = null, decided_at = null, updated_at = now()
+           where p.id = $1 and p.status <> 'pending' and p.user_id <> $2 and p.via <> 'Cash'
+             and not exists (select 1 from payments o where o.id <> p.id and o.status <> 'rejected'
+               and ((o.user_id = p.user_id and o.invoice_id = p.invoice_id) or o.trx = p.trx))
+           returning amount`,
+          [+n[1]!, a.id],
+        );
+        if (!r.rows[0])
+          throw new Fail(
+            409,
+            'That payment cannot go back to waiting: it was paid again since, or it is cash.',
+          );
+        return void (await audit(
+          c,
+          a,
+          `moved payment ${id} (${tk(r.rows[0].amount)}) back to waiting`,
+        ));
+      }
       const note = to === 'rejected' ? text(i.reason, 3, 200, 'The reason for rejecting') : null; // the member is shown this
       const r = await c.query(
         `update payments set status = $2, decided_by = $3, note = $4, decided_at = now(), updated_at = now() where id = $1 and status = 'pending' and user_id <> $3 returning amount, via`,
@@ -1062,7 +1120,7 @@ const handlers: Record<string, Handler<Progress>> = {
       if (big && x.status === 'pending')
         pick(
           to,
-          ['sent to President'],
+          ['sent to President', 'rejected'],
           'decision: a large expense is first passed up, then decided by a second officer',
         );
       else pick(to, ['approved', 'rejected'], 'decision');
@@ -1091,16 +1149,17 @@ const handlers: Record<string, Handler<Progress>> = {
       await memberOrNull(c, i.who),
       isoDay(i.due, 'The due date'),
       pick(i.col ?? 'To do', cols, 'column'),
+      text(i.notes ?? '', 0, 2000, 'The notes'),
     ];
     if (i.id === undefined || i.id === null) {
       await c.query(
-        `insert into committee_tasks (title, who, due, col, created_by) values ($1, $2, $3, $4, $5)`,
+        `insert into committee_tasks (title, who, due, col, notes, created_by) values ($1, $2, $3, $4, $5, $6)`,
         [...v, a.id],
       );
       return void (await audit(c, a, `added task: ${v[0]}`));
     }
     const r = await c.query(
-      `update committee_tasks set title = $2, who = $3, due = $4, col = $5 where id = $1`,
+      `update committee_tasks set title = $2, who = $3, due = $4, col = $5, notes = $6 where id = $1`,
       [posInt(i.id, 'task'), ...v],
     );
     if (!r.rowCount) throw new Fail(404, 'That task does not exist.');
@@ -1118,11 +1177,10 @@ const handlers: Record<string, Handler<Progress>> = {
         holder === null || holder === a.id || isAdmin(a.roles),
         'Only an admin hands equipment to someone else.',
       );
-      await c.query(`insert into inventory (name, holder, created_by) values ($1, $2, $3)`, [
-        name,
-        holder,
-        a.id,
-      ]);
+      await c.query(
+        `insert into inventory (name, holder, created_by, held_since) values ($1, $2::text, $3, case when $2::text is null then null else now() end)`,
+        [name, holder, a.id],
+      );
       return void (await audit(
         c,
         a,
@@ -1139,15 +1197,23 @@ const handlers: Record<string, Handler<Progress>> = {
     need(isCommittee(a.roles), 'Only the committee manages the workspace.');
     const title = text(i.title, 3, 120, 'The title'),
       about = text(i.about ?? '', 0, 300, 'The description'),
-      url = optionalUrl(i.url, 'The link');
+      url = optionalUrl(i.url, 'The link'),
+      folder = pick(i.folder ?? 'Events', DOC_FOLDERS, 'folder');
     need(url, 'Add a link to the document.');
-    await c.query(`insert into documents (title, about, url, created_by) values ($1, $2, $3, $4)`, [
-      title,
-      about,
-      url,
-      a.id,
-    ]);
+    await c.query(
+      `insert into documents (title, about, url, folder, created_by) values ($1, $2, $3, $4, $5)`,
+      [title, about, url, folder, a.id],
+    );
     await audit(c, a, `added document: ${title}`);
+  },
+  // Pinned documents sort first for the whole committee.
+  async pinDoc(c, a, _p, i) {
+    need(isCommittee(a.roles), 'Only the committee manages the workspace.');
+    const r = await c.query(`update documents set pinned = $2 where id = $1`, [
+      posInt(i.id, 'document'),
+      i.pinned === true,
+    ]);
+    if (!r.rowCount) throw new Fail(404, 'That document does not exist.');
   },
   async deleteDoc(c, a, _p, i) {
     await opsDelete(c, a, 'documents', i.id, 'document');
@@ -1173,7 +1239,10 @@ const handlers: Record<string, Handler<Progress>> = {
     else if (to === a.id) {
       if (item.holder) throw new Fail(409, 'That item is already checked out.');
     } else need(isAdmin(a.roles), 'Only an admin hands equipment to someone else.');
-    await c.query(`update inventory set holder = $2 where id = $1`, [item.id, to]);
+    await c.query(
+      `update inventory set holder = $2, held_since = case when $2::text is null then null else now() end where id = $1`,
+      [item.id, to],
+    );
     await audit(c, a, `${to ? `gave ${item.name} to ${to}` : `returned ${item.name}`}`);
   },
   // Event budgets: the Treasurer plans them; what is spent comes from approved expenses filed under the name.
@@ -1303,7 +1372,12 @@ const handlers: Record<string, Handler<Progress>> = {
     );
     if (!r.rows[0]) throw new Fail(404, 'That member does not exist, or outranks you.');
     if (i.on) await c.query(`delete from sessions where user_id = $1`, [user]); // signed out everywhere, immediately
-    await audit(c, a, `${i.on ? 'suspended' : 'reinstated'} ${r.rows[0].name}`);
+    const why = i.on && typeof i.reason === 'string' ? i.reason.trim().slice(0, 200) : '';
+    await audit(
+      c,
+      a,
+      `${i.on ? 'suspended' : 'reinstated'} ${r.rows[0].name}${why ? `: ${why}` : ''}`,
+    );
   },
   // A fresh one-time link: the first password for someone who never signed in, or a reset for someone locked out.
   async invite(c, a, _p, i) {
@@ -1585,6 +1659,119 @@ const handlers: Record<string, Handler<Progress>> = {
     await c.query(`delete from alumni_jobs where id = $1`, [jobId]);
     await audit(c, a, `deleted alumni job #${jobId} (${row.company} — ${row.role})`);
     return { success: true, deleted: true };
+  },
+  /** Alumni desk → Edit: the author (or an admin) rewrites a posted job with the same rules as posting it. */
+  async updateAlumniJob(c, a, _p, i) {
+    person(a);
+    const jobId = posInt(i.jobId, 'job');
+    const row = (
+      await c.query(`select alumni_id from alumni_jobs where id = $1 and source = 'manual'`, [
+        jobId,
+      ])
+    ).rows[0];
+    if (!row) throw new Fail(404, 'That job listing does not exist.');
+    need(
+      row.alumni_id === a.id || canFully(a.roles, 'alumni.job.fetch'),
+      'Only the author or an admin can edit this job.',
+    );
+    const j = jobFields(i);
+    await c.query(
+      `update alumni_jobs set company = $2, role = $3, title = $3, location = $4, url = $5, vacancies = $6,
+         job_type = $7, experience = $8, salary = $9, description = $10, responsibilities = $11::jsonb,
+         requirements = $12::jsonb, deadline = coalesce($13::date, deadline), company_logo_url = $14
+       where id = $1`,
+      [
+        jobId,
+        j.company,
+        j.role,
+        j.location,
+        j.url,
+        j.vacancies,
+        j.jobType,
+        j.experience,
+        j.salary,
+        j.description,
+        JSON.stringify(j.responsibilities),
+        JSON.stringify(j.requirements),
+        j.deadline,
+        j.logo,
+      ],
+    );
+    await audit(c, a, `edited alumni job #${jobId} (${j.company} — ${j.role})`);
+  },
+  /** Alumni desk → Close early / Reopen. A closed job leaves the Jobs board but stays in My listings. */
+  async closeAlumniJob(c, a, _p, i) {
+    person(a);
+    const jobId = posInt(i.jobId, 'job');
+    const open = Boolean(i.open);
+    const row = (
+      await c.query(`select alumni_id, company, role from alumni_jobs where id = $1`, [jobId])
+    ).rows[0];
+    if (!row) throw new Fail(404, 'That job listing does not exist.');
+    need(
+      row.alumni_id === a.id || canFully(a.roles, 'alumni.job.fetch'),
+      'Only the author or an admin can close this job.',
+    );
+    await c.query(
+      `update alumni_jobs set closed_at = case when $2 then null else now() end where id = $1`,
+      [jobId, open],
+    );
+    await audit(
+      c,
+      a,
+      `${open ? 'reopened' : 'closed'} alumni job #${jobId} (${row.company} — ${row.role})`,
+    );
+  },
+  /**
+   * Alumni desk → Profile and Availability: an alumnus edits what the alumni directory shows about them, directly.
+   * Name, batch, photo and handles still go through a profile request. Only the keys sent change.
+   */
+  async saveAlumniProfile(c, a, _p, i) {
+    person(a);
+    need(a.role === 'alumni', 'Only alumni have an alumni profile.');
+    const { value, errors } = checkProfile(
+      Object.fromEntries(
+        (['location', 'bio', 'skills', 'github_url', 'linkedin_url'] as const)
+          .filter((k) => Object.hasOwn(i, k))
+          .map((k) => [k, i[k]]),
+      ),
+    );
+    const err = Object.values(errors)[0];
+    if (err) throw new Fail(400, err);
+    const ch = profileDiff(value, await currentProfile(c, a.id));
+    await applyProfile(c, a.id, ch);
+    const done = Object.keys(ch).map((k) => PROFILE_LABEL[k as ProfileField] ?? k);
+    if (Object.hasOwn(i, 'title')) {
+      const t = i.title ? text(i.title, 1, 80, 'Headline') : null;
+      await c.query(`update users set title = $2 where id = $1`, [a.id, t]);
+      done.push('Headline');
+    }
+    if (Object.hasOwn(i, 'experience')) {
+      const list = Array.isArray(i.experience) ? (i.experience as In[]) : [];
+      if (list.length > 12) throw new Fail(400, 'Up to 12 roles.');
+      const rows = list.map((x) => ({
+        role: text(x.role, 1, 120, 'A role'),
+        period: x.period ? text(x.period, 1, 60, 'A period') : '',
+        summary: x.summary ? text(x.summary, 1, 400, 'A summary') : '',
+      }));
+      await c.query(`update users set experience = $2::jsonb where id = $1`, [
+        a.id,
+        JSON.stringify(rows),
+      ]);
+      done.push('Experience');
+    }
+    // Away: questions stay switched on and come back by themselves on that day.
+    if (Object.hasOwn(i, 'available') || Object.hasOwn(i, 'awayUntil')) {
+      const away = i.awayUntil ? String(i.awayUntil) : null;
+      if (away && (!/^\d{4}-\d{2}-\d{2}$/.test(away) || Number.isNaN(Date.parse(away))))
+        throw new Fail(400, 'The return date must be a date.');
+      await c.query(
+        `update users set available_for_questions = $2, away_until = $3::date where id = $1`,
+        [a.id, away ? true : Boolean(i.available), away],
+      );
+      done.push('Availability');
+    }
+    if (done.length) await audit(c, a, `edited their alumni profile: ${done.join(', ')}`);
   },
   async toggleInterviewProblem(c, a, _p, i) {
     person(a);
@@ -2081,6 +2268,7 @@ area(
   'saveTask',
   'deleteTask',
   'saveDoc',
+  'pinDoc',
   'deleteDoc',
   'saveItem',
   'deleteItem',
@@ -2187,18 +2375,35 @@ export async function act(userId: string, input: unknown): Promise<unknown> {
 }
 
 /** Member export for officers. The download itself is the audited event. */
-export async function exportMembers(userId: string) {
+/** Every member as CSV, or only `ids` when given (at most 1000). */
+export async function exportMembers(userId: string, ids?: unknown) {
+  const pick =
+    ids === undefined
+      ? null
+      : Array.isArray(ids) && ids.length && ids.length <= 1000
+        ? ids.map(key)
+        : (() => {
+            throw new Fail(400, 'Pick the members to export.');
+          })();
   return tx(async (c) => {
     const u = (
-      await c.query(`select role, ${ROLES}, name from users where id = $1 and not suspended`, [
+      await c.query(`select id, role, ${ROLES}, name from users where id = $1 and not suspended`, [
         userId,
       ])
     ).rows[0];
     if (!u || !can(u.roles, 'data.export')) throw new Fail(403, 'Your role cannot export data.');
-    await audit(c, u, 'exported member data (CSV)');
+    await audit(
+      c,
+      u,
+      pick
+        ? `exported ${pick.length} member${pick.length === 1 ? '' : 's'} (CSV)`
+        : 'exported member data (CSV)',
+    );
     const rows = (
       await c.query(
-        `select name, handle, batch, dept, rating, solved, case when suspended then 'suspended' else 'active' end as status from users where not system order by name`,
+        `select name, handle, batch, dept, rating, solved, case when suspended then 'suspended' else 'active' end as status
+         from users where not system and ($1::text[] is null or id = any($1)) order by name`,
+        [pick],
       )
     ).rows;
     // A leading = + - @ would run as a formula when the file is opened in a spreadsheet.
@@ -2724,7 +2929,8 @@ export async function getMemberProfile(
        u.linkedin_url,
        u.experience,
        u.contest_history,
-       u.available_for_questions,
+       (u.available_for_questions and (u.away_until is null or u.away_until <= current_date)) as available_for_questions,
+       to_char(u.away_until, 'YYYY-MM-DD') as away_until,
        u.location,
        u.vjudge_handle,
        u.created_at as joined,
@@ -2783,7 +2989,8 @@ export async function getMemberProfile(
       : Promise.resolve({ rows: [] }),
     row.is_alumni
       ? db.query(
-          `select id, alumni_id, company, role, coalesce(title, role) as title, vacancies, location, job_type, experience, salary, description, responsibilities, requirements, to_char(deadline, 'YYYY-MM-DD') as deadline, company_logo_url, url, source, fetched_at, created_at
+          `select id, alumni_id, company, role, coalesce(title, role) as title, vacancies, location, job_type, experience, salary, description, responsibilities, requirements, to_char(deadline, 'YYYY-MM-DD') as deadline, company_logo_url, url, source, fetched_at, created_at,
+             closed_at is not null as closed
            from alumni_jobs
            where alumni_id = $1 and source = 'manual'
            order by created_at desc`,
@@ -2841,6 +3048,7 @@ export async function getMemberProfile(
 
   if (profile.is_alumni) {
     profile.available_for_questions = Boolean(row.available_for_questions ?? true);
+    profile.away_until = row.away_until ?? null;
     profile.interview_prep = prepRes.rows as { id: number; title: string; created_at: string }[];
     profile.interview_tips = tipsRes.rows as InterviewTip[];
     profile.blogs = blogsRes.rows.map((b: any) => ({
@@ -3096,7 +3304,9 @@ export async function listAlumni(
   }
 
   if (input.availableOnly) {
-    conditions.push(`u.available_for_questions = true`);
+    conditions.push(
+      `(u.available_for_questions and (u.away_until is null or u.away_until <= current_date))`,
+    );
   }
 
   const whereSql = conditions.join(' and ');
@@ -3124,11 +3334,11 @@ export async function listAlumni(
        u.skills,
        ${face('u')} as avatar_url,
        u.location,
-       u.available_for_questions,
+       (u.available_for_questions and (u.away_until is null or u.away_until <= current_date)) as available_for_questions,
        exists (select 1 from alumni_saves s where s.user_id = $${viewerParamIdx} and s.alumni_id = u.id) as "isSaved"
      from users u
      where ${whereSql}
-     order by (u.id = $${viewerParamIdx}) desc, u.available_for_questions desc, u.rating desc, u.id asc
+     order by (u.id = $${viewerParamIdx}) desc, (u.available_for_questions and (u.away_until is null or u.away_until <= current_date)) desc, u.rating desc, u.id asc
      limit $${limitParamIdx} offset $${offsetParamIdx}`,
     queryParams,
   );
@@ -3180,6 +3390,7 @@ export async function listAlumniJobs(
 ): Promise<{ jobs: AlumniJob[]; total: number }> {
   const conditions: string[] = [
     `(j.source = 'manual' or j.fetched_at > now() - interval '30 days')`,
+    `j.closed_at is null`,
   ];
   const params: unknown[] = [viewerId];
   let pIdx = 2;
@@ -3653,21 +3864,31 @@ export async function avatar(db: Db, id: string, v: string) {
  * search over who and what. `counts` are per section for the whole log.
  */
 export async function auditQuery(db: Db, userId: string, b: In): Promise<AuditPage> {
-  const u = (await db.query(`select ${ROLES} from users where id = $1 and not suspended`, [userId]))
-    .rows[0];
+  const u = (
+    await db.query(`select role, ${ROLES} from users where id = $1 and not suspended`, [userId])
+  ).rows[0];
   need(u && can(u.roles, 'audit.view'), 'Your role cannot read the audit log.');
+  // Emails are shown to, and searchable by, the Super Admin and the President only.
+  const sa = u.role === 'super_admin' || u.role === 'president';
   const area = (AUDIT_AREAS as readonly string[]).includes(String(b.area)) ? String(b.area) : null;
   const q = typeof b.q === 'string' ? b.q.trim().slice(0, 80) : '';
   const before = /^\d{1,18}$/.test(String(b.before ?? '')) ? String(b.before) : null;
+  // Accounts by id: everyone who holds a post (the screen filters by post). Matched on email, which is unique.
+  const who = (Array.isArray(b.who) ? b.who : [])
+    .filter((x): x is string => typeof x === 'string' && x.length <= 80)
+    .slice(0, 500);
+  // An export takes every match at once; the screen pages by 100.
+  const limit = b.export === true ? 20000 : 100;
   // Ordered by the number: the text id would sort '99' above '147'.
   const rows = (
     await db.query(
-      `select x.id::text as id, x.at, x.who, x.what, coalesce(x.area, 'Other') as area from audit x
+      `select x.id::text as id, x.at, x.who, x.email, x.what, coalesce(x.area, 'Other') as area from audit x
        where ($1::text is null or coalesce(x.area, 'Other') = $1)
-         and ($2 = '' or x.who ilike $3 or x.what ilike $3)
+         and ($2 = '' or x.who ilike $3 or x.what ilike $3 or ($7 and x.email ilike $3))
          and ($4::bigint is null or x.id < $4)
-       order by x.id desc limit 101`,
-      [area, q, `%${q.replace(/[\\%_]/g, '\\$&')}%`, before],
+         and (cardinality($5::text[]) = 0 or x.email in (select email from users where id = any($5)))
+       order by x.id desc limit $6`,
+      [area, q, `%${q.replace(/[\\%_]/g, '\\$&')}%`, before, who, limit + 1, sa],
     )
   ).rows as AuditEntry[];
   const counts = Object.fromEntries(
@@ -3675,5 +3896,18 @@ export async function auditQuery(db: Db, userId: string, b: In): Promise<AuditPa
       await db.query(`select coalesce(area, 'Other') a, count(*)::int n from audit group by 1`)
     ).rows.map((r: { a: string; n: number }) => [r.a, r.n]),
   );
-  return { rows: rows.slice(0, 100), counts, more: rows.length > 100 };
+  // Everyone with an entry, by account, with the role and post they hold today.
+  const actors = (
+    await db.query(
+      `select u.id, u.name, u.role, u.post from users u
+         join (select email, max(id) m from audit where email is not null group by email) a on a.email = u.email
+       order by a.m desc limit 200`,
+    )
+  ).rows as AuditPage['actors'];
+  return {
+    rows: rows.slice(0, limit).map((r) => (sa ? r : { ...r, email: null })),
+    counts,
+    actors,
+    more: rows.length > limit,
+  };
 }

@@ -6,7 +6,6 @@ import { AvatarRing } from '@/components/app/shared/RatingBadge';
 import { useStore } from '@/components/app/Store';
 import { RANKS, rankFor, canFully } from '@fecpc/contracts';
 import type { MemberContestRow, MemberProfile, Rank } from '@fecpc/contracts';
-import { AdminMenu } from './AdminMenu';
 import { AlumniSection } from './AlumniSection';
 import { ProfileForm } from './ProfileForm';
 
@@ -399,15 +398,6 @@ export function ProfileModal({
                 Edit profile
               </button>
             )}
-            <AdminMenu
-              userId={profile.id}
-              memberName={profile.name}
-              isAlumni={profile.is_alumni}
-              onDone={async () => {
-                await onMutated();
-                await loadProfile();
-              }}
-            />
             <span className="flex-1" />
             <button type="button" className="btn sm line" onClick={handleShare}>
               {copied ? 'Link copied' : 'Share'}

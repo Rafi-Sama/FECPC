@@ -21,12 +21,14 @@ import {
   getMemberProfile,
   listFeedPosts,
   listFeedReports,
+  listAlumniJobs,
   listIdeas,
   listMembers,
   spreadAuthors,
 } from '../src/modules/member-area/actions.ts';
 import { xpHistory } from '../src/modules/member-area/state.ts';
 import { members as membersQuery } from '../src/modules/member-area/queries.ts';
+import type { AnnualReport } from '@fecpc/contracts';
 import { getTeam, lineDiff } from '../src/modules/member-area/teams.ts';
 import { auditQuery } from '../src/modules/member-area/actions.ts';
 import { eventsQuery, verifyCertificate } from '../src/modules/member-area/events.ts';
@@ -1277,6 +1279,12 @@ test('export: capability-gated, audited, and safe to open in a spreadsheet', asy
   assert.equal(csv.includes('Site Admin'), false, 'the operator account is not a member');
   assert.ok(csv.includes(`"'=HYPERLINK(""http://x"",""click"")"`), 'formula cells are neutralised');
   assert.match((await logOf('tanvir'))[0]!.what, /exported member data/);
+  // Only the picked members, and the log says how many.
+  const some = await exportMembers('anika', ['jannat', 'tasnim']);
+  assert.equal(some.trim().split('\n').length, 3);
+  assert.match((await logOf('tanvir'))[0]!.what, /exported 2 members/);
+  await refused(400, exportMembers('anika', []));
+  await refused(400, exportMembers('anika', ['bad id;']));
 });
 test('the action endpoint refuses anything it does not know', async () => {
   for (const bad of [
@@ -2152,9 +2160,9 @@ test('ops: the committee creates, edits, assigns and deletes tasks, documents an
   await refused(400, act('nadia', { type: 'saveTask', ...t, col: 'Lost' }));
   await refused(400, act('nadia', { type: 'saveTask', ...t, due: 'soon' }));
   await refused(403, act('nadia', { type: 'saveTask', ...t, who: 'nobody_here' }));
-  await act('nadia', { type: 'saveTask', ...t, col: 'Done', who: null });
+  await act('nadia', { type: 'saveTask', ...t, col: 'Done', who: null, notes: 'Room 304' });
   t = (await ops()).tasks.find((x) => x.id === t.id)!;
-  assert.deepEqual([t.who, t.col], [null, 'Done']);
+  assert.deepEqual([t.who, t.col, t.notes], [null, 'Done', 'Room 304']);
   await refused(403, act('nadia', { type: 'deleteTask', id: t.id })); // not hers, and she is not an admin
   await act('sadia', { type: 'deleteTask', id: t.id });
   assert.equal((await st('tasnim')).office.ops, undefined, "the workspace is the committee's");
@@ -2170,9 +2178,21 @@ test('ops: the committee creates, edits, assigns and deletes tasks, documents an
     title: 'Constitution',
     about: '2024 revision',
     url: 'https://drive.example/constitution',
+    folder: 'Minutes',
   });
-  const doc = (await ops()).docs.find((y) => y.title === 'Constitution')!;
-  assert.deepEqual([doc.about, doc.byId, doc.at.length], ['2024 revision', 'sadia', 10]);
+  await refused(
+    400,
+    act('sadia', { type: 'saveDoc', title: 'Odd', url: 'https://x.test/b', folder: 'Junk' }),
+  );
+  let doc = (await ops()).docs.find((y) => y.title === 'Constitution')!;
+  assert.deepEqual(
+    [doc.about, doc.byId, doc.at.length, doc.folder, doc.pinned],
+    ['2024 revision', 'sadia', 10, 'Minutes', false],
+  );
+  await refused(403, act('tasnim', { type: 'pinDoc', id: doc.id, pinned: true }));
+  await act('nadia', { type: 'pinDoc', id: doc.id, pinned: true });
+  doc = (await ops()).docs.find((y) => y.id === doc.id)!;
+  assert.equal(doc.pinned, true);
   await refused(403, act('nadia', { type: 'deleteDoc', id: doc.id })); // not hers, and she is not an admin
   await act('sadia', { type: 'deleteDoc', id: doc.id });
   assert.ok(!(await ops()).docs.some((y) => y.id === doc.id));
@@ -2188,7 +2208,9 @@ test('ops: the committee creates, edits, assigns and deletes tasks, documents an
   );
   await act('sadia', { type: 'saveItem', name: 'Spare router' });
   const it = (await ops()).inventory.find((y) => y.name === 'Spare router')!;
+  assert.equal(it.days, null, 'in the club room');
   await act('nadia', { type: 'holdItem', id: it.id, to: 'nadia' });
+  assert.equal((await ops()).inventory.find((y) => y.id === it.id)!.days, 0);
   await refused(409, act('sadia', { type: 'holdItem', id: it.id, to: 'sadia' })); // already out
   await refused(403, act('nadia', { type: 'holdItem', id: it.id, to: 'tasnim' })); // only an admin hands it on
   await act('nadia', { type: 'holdItem', id: it.id, to: null });
@@ -2978,6 +3000,23 @@ test('audit log: sections, search, paging, and it cannot be edited or deleted', 
   assert.ok(rec.rows.length >= 1 && rec.rows.every((r) => r.area === 'Recruitment'));
   const next = await auditQuery(db(), 'tanvir', { before: all.rows[0]!.id });
   assert.equal(next.rows[0]!.id, all.rows[1]!.id);
+  // by post: every account holding it, matched on email (names repeat)
+  const byOne = await auditQuery(db(), 'tanvir', { who: ['sadia'] });
+  assert.ok(byOne.rows.length && byOne.rows.every((r) => r.who === 'Sadia Islam'));
+  const bySome = await auditQuery(db(), 'tanvir', { who: ['sadia', 'tanvir'] });
+  assert.ok(bySome.rows.length >= byOne.rows.length);
+  assert.ok(bySome.rows.every((r) => r.who === 'Sadia Islam' || r.who === 'Tanvir Ahmed'));
+  assert.ok(bySome.actors.some((x) => x.id === 'sadia' && x.role === 'secretary'));
+  // Each entry keeps the account's email; the President and Super Admin see it and can search it.
+  const raw = (
+    await db().query(`select email from audit where who = 'Sadia Islam' order by id desc limit 1`)
+  ).rows[0];
+  assert.match(raw.email, /@/);
+  assert.equal(bySome.rows[0]!.email, raw.email);
+  const sa = await auditQuery(db(), 'admin', { who: ['sadia'] });
+  assert.ok(sa.rows.length && sa.rows.every((r) => r.email === raw.email));
+  const byEmail = await auditQuery(db(), 'tanvir', { q: raw.email });
+  assert.ok(byEmail.rows.length && byEmail.rows.every((r) => r.email === raw.email));
   // sign-in events land under security, in plain words
   const sec = await auditQuery(db(), 'tanvir', { area: 'Security & settings' });
   assert.ok(sec.rows.every((r) => !/\(users /.test(r.what)));
@@ -3219,6 +3258,49 @@ test('expense history: approved expenses total per week, month and year, split b
   await db().query(`delete from expenses where created_at < '2002-01-01'`);
 });
 
+test('annual report: committee only, every figure from the tables', async () => {
+  const q = (id: string, b: Record<string, unknown> = {}) =>
+    membersQuery(db(), id, { action: 'annualReport', ...b }) as Promise<AnnualReport>;
+  await refused(403, q('tasnim')); // a plain member
+  const r = await q('nadia');
+  await refused(400, q('nadia', { year: r.year + 1 }));
+  const one = async (sql: string) => Number((await db().query(sql)).rows[0].n);
+  const thisYear = (c: string) => `extract(year from ${c} at time zone 'Asia/Dhaka') = ${r.year}`;
+  assert.equal(r.years[0], r.year);
+  assert.equal(r.trend.months.length, new Date().getMonth() + 1);
+  assert.equal(
+    r.money.inflow,
+    await one(
+      `select coalesce(sum(amount), 0) n from payments where status = 'verified' and ${thisYear('created_at')}`,
+    ),
+  );
+  assert.equal(
+    r.alumni.total,
+    await one(`select count(*) n from users where not system and role = 'alumni'`),
+  );
+  assert.equal(
+    r.contests.solved,
+    await one(
+      `select count(*) n from cf_solves s join users u on u.id = s.user_id where not u.system and ${thisYear('s.at')}`,
+    ),
+  );
+  assert.equal(
+    r.contests.solved,
+    r.trend.solves.reduce((a, b) => a + b, 0),
+  );
+  // An approved expense this year shows in the total, its month and its category.
+  await db().query(
+    `insert into expenses (by, what, amount, event, status, category) values ('nadia', 'Report check', 777, '', 'approved', 'ReportCheck')`,
+  );
+  const after = await q('nadia');
+  assert.equal(after.money.outflow, r.money.outflow + 777);
+  assert.deepEqual(
+    after.money.byCategory.find((c) => c.category === 'ReportCheck'),
+    { category: 'ReportCheck', total: 777 },
+  );
+  await db().query(`delete from expenses where category = 'ReportCheck'`);
+});
+
 test('treasurer messages: a member writes, the treasurer sees it waiting and replies, each side reads the other', async () => {
   type M = { mine: boolean; body: string; read: boolean };
   type T = { id: string; unread: number; fromMember: boolean; last: string };
@@ -3261,4 +3343,125 @@ test('treasurer messages: a member writes, the treasurer sees it waiting and rep
   );
   assert.ok(!(await st('priya')).inbox.some((n) => n.id.startsWith('n:fmsg:')));
   await db().query(`delete from finance_messages where member = 'priya'`);
+});
+
+test('treasury: back to waiting, a large expense rejected at once, cash, reminders', async () => {
+  // The member's oldest bill with no live payment on it.
+  const openBill = async (u: string) => {
+    const x = (await st(u)).s;
+    return x.dues
+      .filter((d) => !x.pay[d.id] || x.pay[d.id]!.status === 'rejected')
+      .sort((a, b) => a.due.localeCompare(b.due))[0]!;
+  };
+  const bill = await openBill('priya');
+  await act('priya', {
+    type: 'pay',
+    invoice: bill.id,
+    wallet: 'bkash',
+    trx: 'BKUNDO0001',
+    sender: '01712345678',
+  });
+  const pay = (await st('anika')).office.queue!.find((q) => q.trx === 'BKUNDO0001')!;
+  assert.equal(pay.user, 'priya');
+  await act('anika', { type: 'decide', kind: 'payment', id: pay.id, to: 'verified' });
+  await refused(403, act('tanvir', { type: 'decide', kind: 'payment', id: pay.id, to: 'pending' }));
+  await act('anika', { type: 'decide', kind: 'payment', id: pay.id, to: 'pending' });
+  assert.equal((await st('priya')).s.pay[bill.id]!.status, 'pending', 'back to waiting');
+  await refused(409, act('anika', { type: 'decide', kind: 'payment', id: pay.id, to: 'pending' }));
+
+  // A large expense can be turned down at the first step; nobody is made to pass it up first.
+  await act('nadia', { type: 'expense', what: 'Projector for the lab', amount: 9000, event: '' });
+  const big = (await st('anika')).office.expenses!.find((e) => e.what === 'Projector for the lab')!;
+  await act('anika', { type: 'decide', kind: 'expense', id: big.id, to: 'rejected' });
+
+  // Cash: the oldest open bill, verified on the spot by someone else.
+  const who = (await st('anika')).office.dues!.members.find(
+    (m) => m.unpaid > 0 && !['anika', 'priya'].includes(m.id),
+  )!.id;
+  const cashBill = await openBill(who);
+  await refused(403, act('tanvir', { type: 'cashPayment', member: who })); // the President only views
+  await refused(403, act('anika', { type: 'cashPayment', member: 'anika' }));
+  await act('anika', { type: 'cashPayment', member: who });
+  assert.equal((await st(who)).s.pay[cashBill.id]!.status, 'verified');
+  const cash = (await st('anika')).office.queue!.find((q) => q.via === 'Cash' && q.user === who)!;
+  await refused(409, act('anika', { type: 'decide', kind: 'payment', id: cash.id, to: 'pending' }));
+
+  // Reminders land in each member's thread with the treasurer.
+  await refused(
+    403,
+    act('tanvir', { type: 'remindDues', items: [{ member: 'priya', body: 'Pay' }] }),
+  );
+  await refused(400, act('anika', { type: 'remindDues', items: [] }));
+  await act('anika', {
+    type: 'remindDues',
+    items: [{ member: 'priya', body: 'Your dues are open.\n\nYou owe ৳300.' }],
+  });
+  assert.ok((await st('priya')).inbox.some((n) => n.id.startsWith('n:fmsg:')));
+  await db().query(`delete from finance_messages where member = 'priya'`);
+});
+
+test('alumni desk: edit, close and reopen a job; edit the alumni profile; away until a date', async () => {
+  await act('shahriar', {
+    type: 'createAlumniJob',
+    company: 'DeskCo',
+    role: 'SRE',
+    url: 'https://deskco.example/jobs',
+  });
+  const mine = async () =>
+    (await getMemberProfile(db(), 'shahriar', { userId: 'shahriar' })).jobs_posted!.find(
+      (j) => j.company === 'DeskCo' || j.company === 'DeskCo Ltd',
+    )!;
+  const job = await mine();
+  await refused(
+    403,
+    act('tasnim', {
+      type: 'updateAlumniJob',
+      jobId: job.id,
+      company: 'X',
+      role: 'Y',
+      url: 'https://x.example',
+    }),
+  );
+  await act('shahriar', {
+    type: 'updateAlumniJob',
+    jobId: job.id,
+    company: 'DeskCo Ltd',
+    role: 'SRE II',
+    url: 'https://deskco.example/jobs',
+    vacancies: 3,
+  });
+  assert.equal((await mine()).role, 'SRE II');
+  const onBoard = async () =>
+    (await listAlumniJobs(db(), 'tasnim', { q: 'DeskCo' })).jobs.some((j) => j.id === job.id);
+  await act('shahriar', { type: 'closeAlumniJob', jobId: job.id, open: false });
+  assert.equal((await mine()).closed, true);
+  assert.equal(await onBoard(), false, 'a closed job leaves the board');
+  await act('shahriar', { type: 'closeAlumniJob', jobId: job.id, open: true });
+  assert.equal(await onBoard(), true);
+  await does('shahriar', { type: 'deleteAlumniJob', jobId: job.id });
+
+  await refused(403, act('tasnim', { type: 'saveAlumniProfile', bio: 'hi' }));
+  await refused(400, act('shahriar', { type: 'saveAlumniProfile', github_url: 'not a url' }));
+  await act('shahriar', {
+    type: 'saveAlumniProfile',
+    title: 'Staff Engineer',
+    location: 'Berlin',
+    skills: ['DP', 'Graphs'],
+    experience: [{ role: 'Staff Engineer · Acme', period: '2024 — now', summary: '' }],
+  });
+  const p = await getMemberProfile(db(), 'tasnim', { userId: 'shahriar' });
+  assert.equal(p.location, 'Berlin');
+  assert.deepEqual(p.skills, ['DP', 'Graphs']);
+  assert.equal(p.experience[0]!.role, 'Staff Engineer · Acme');
+
+  const later = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10);
+  await act('shahriar', { type: 'saveAlumniProfile', awayUntil: later });
+  const away = await getMemberProfile(db(), 'tasnim', { userId: 'shahriar' });
+  assert.equal(away.available_for_questions, false, 'away means no questions');
+  assert.equal(away.away_until, later);
+  await act('shahriar', { type: 'saveAlumniProfile', available: true, awayUntil: null });
+  assert.equal(
+    (await getMemberProfile(db(), 'tasnim', { userId: 'shahriar' })).available_for_questions,
+    true,
+  );
 });

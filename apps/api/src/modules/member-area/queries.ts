@@ -23,6 +23,7 @@ import {
 } from './actions.ts';
 import { Fail, type Db } from './db.ts';
 import { getTeam } from './teams.ts';
+import { annualReport } from './report.ts';
 import { loadState, TZ, xpHistory } from './state.ts';
 import type { In } from './rules.ts';
 
@@ -187,6 +188,9 @@ export async function members(db: Db, id: string, b: In): Promise<unknown> {
       )
     ).rows as { start: string; count: number; total: number; cats: Record<string, number> }[];
   }
+
+  // Run → Workspace → Reports: the club's year (committee only).
+  if (action === 'annualReport') return annualReport(db, id, b.year);
 
   if (action === 'getMemberProfile') {
     return getMemberProfile(db, id, { userId: String(b.userId ?? '') });

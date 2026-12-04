@@ -25,12 +25,20 @@ import { useSolved } from './Judge';
 
 type Item = readonly [href: string, label: string];
 const groups: { g: string; items: Item[] }[] = [
-  { g: 'Home', items: [['/today', 'Today']] },
+  {
+    g: 'Home',
+    items: [
+      ['/today', 'Today'],
+      ['/alumni-desk', 'Alumni desk'],
+    ],
+  },
   {
     g: 'Run',
     items: [
       ['/run/workspace', 'Workspace'],
-      ['/run/admin', 'Admin'],
+      ['/run/desk', 'Desk'],
+      ['/run/treasury', 'Treasury'],
+      ['/run/people', 'People'],
     ],
   },
   {
@@ -103,7 +111,11 @@ const icons: Record<string, string> = {
   '/club/alumni': 'M3 8h18v11H3zM9 8V5h6v3M3 13h18',
   '/club/wiki': 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   '/run/workspace': 'M4 4h16v16H4zM8 8v8M12 8v4M16 8v6',
-  '/run/admin': 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3zM9 12l2 2 4-4',
+  '/run/desk': 'M3 13h5l2 3h4l2-3h5M3 13l3-8h12l3 8v6H3z',
+  '/run/treasury': 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18',
+  '/alumni-desk': 'M4 20V8l8-5 8 5v12M9 20v-6h6v6',
+  '/run/people':
+    'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20a6 6 0 0112 0M16 11a3 3 0 100-6M21 20a6 6 0 00-4-5.6',
   '/profile': 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',
   '/xp': 'M13 2L4 14h7l-1 8 9-12h-7l1-8z',
   '/club/finance': 'M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H3V7zM3 7V5h14v2M16 13.5h2',
@@ -502,24 +514,28 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const show = (href: string) =>
     href === '/run/workspace'
       ? isCommittee(s.roles)
-      : href === '/run/admin'
+      : href === '/run/desk' || href === '/run/people'
         ? isAdmin(s.roles)
-        : !me.system ||
-          [
-            '/club/members',
-            '/club/finance',
-            '/profile',
-            '/inbox',
-            '/club/community',
-            '/club/events',
-            ...(can(s.roles, 'contest.run')
-              ? ['/train/contests', '/train/contests/contest-day']
-              : []),
-            ...(canFully(s.roles, 'teams.oversee') ? ['/train/icpc-teams'] : []),
-          ].includes(href);
+        : href === '/run/treasury'
+          ? !!(can(s.roles, 'payments.verify') || can(s.roles, 'expense.approve'))
+          : href === '/alumni-desk'
+            ? s.role === 'alumni'
+            : !me.system ||
+              [
+                '/club/members',
+                '/club/finance',
+                '/profile',
+                '/inbox',
+                '/club/community',
+                '/club/events',
+                ...(can(s.roles, 'contest.run')
+                  ? ['/train/contests', '/train/contests/contest-day']
+                  : []),
+                ...(canFully(s.roles, 'teams.oversee') ? ['/train/icpc-teams'] : []),
+              ].includes(href);
   const router = useRouter();
   useEffect(() => {
-    if (me.system && !show(cur.href)) router.replace('/run/admin');
+    if (me.system && !show(cur.href)) router.replace('/run/desk');
   });
   const signOut = () =>
     fetch('/api/auth/logout', {
@@ -531,18 +547,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     });
   const badge: Record<string, number> = {
     '/inbox': inbox.filter((n) => !s.read.includes(n.id)).length,
-    '/club/finance':
-      (me.system ? 0 : s.dues.filter((i) => owes(s.pay, i.id)).length) +
-      (canFully(s.roles, 'payments.verify')
-        ? (office.queue ?? []).filter((q) => q.status === 'pending' && !q.mine).length
-        : 0),
-    '/run/admin': Object.values(s.apps).filter((x) => x === 'pending').length,
+    '/club/finance': me.system ? 0 : s.dues.filter((i) => owes(s.pay, i.id)).length,
+    '/run/treasury': canFully(s.roles, 'payments.verify')
+      ? (office.queue ?? []).filter((q) => q.status === 'pending' && !q.mine).length
+      : 0,
+    '/run/desk': Object.values(s.apps).filter((x) => x === 'pending').length,
   };
   const unread = badge['/inbox'];
   // Sidebar tags: [text, hot]. Hot ones stay visible as a dot when the sidebar is a rail.
   const weekly = sheets.find((x) => x.kind === 'weekly'); // newest weekly sheet
   const tag: Record<string, readonly [string, boolean]> = {};
-  for (const h of ['/inbox', '/club/finance', '/run/admin'])
+  for (const h of ['/inbox', '/club/finance', '/run/desk', '/run/treasury'])
     if (badge[h] > 0) tag[h] = [String(badge[h]), true];
   if (weekly?.problems.length && !me.system)
     tag['/train/sheets'] = [
@@ -553,7 +568,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const paletteMeta: Record<string, string> = {
     ...(badge['/inbox'] ? { '/inbox': `${badge['/inbox']} unread` } : {}),
     ...(badge['/club/finance'] ? { '/club/finance': `${badge['/club/finance']} due` } : {}),
-    ...(badge['/run/admin'] ? { '/run/admin': `${badge['/run/admin']} pending` } : {}),
+    ...(badge['/run/desk'] ? { '/run/desk': `${badge['/run/desk']} pending` } : {}),
+    ...(badge['/run/treasury'] ? { '/run/treasury': `${badge['/run/treasury']} to check` } : {}),
     ...(tag['/train/sheets'] ? { '/train/sheets': tag['/train/sheets'][0] } : {}),
     ...(tag['/train/learn'] ? { '/train/learn': 'quiz waiting' } : {}),
     '/xp': `LV ${lv.lv}`,
