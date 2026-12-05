@@ -1,0 +1,221 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .arena .a-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+
+  .arena .a-title {
+    margin: 0;
+    font-family: var(--silk), monospace;
+    font-size: 56px;
+    line-height: 1;
+    font-weight: 700;
+    color: var(--a-gold);
+    text-shadow:
+      4px 4px 0 #a8360f,
+      8px 8px 0 #07050f;
+    letter-spacing: 0.02em;
+  }
+
+  .arena .a-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .arena .a-hud {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .arena .a-hud > * {
+    padding: 14px 16px;
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .arena .a-hud .v {
+    font:
+      400 28px var(--silk),
+      monospace;
+    margin-top: 6px;
+    line-height: 1.1;
+  }
+
+  .arena .a-hud .v small {
+    font-size: 14px;
+    color: var(--a-mute);
+  }
+
+  .arena .a-hearts {
+    display: flex;
+    gap: 6px;
+    margin-top: 12px;
+  }
+
+  .arena .a-hearts svg {
+    shape-rendering: crispEdges;
+  }
+
+  .arena .a-mob {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .arena .a-mob.dead {
+    border-color: #2f6b45;
+  }
+
+  .arena .a-mob .stage {
+    position: relative;
+    height: 64px;
+    display: grid;
+    place-items: center start;
+  }
+
+  .arena .a-mob .name {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .arena .a-mob .a-foot {
+    margin-top: auto;
+    display: flex;
+    gap: 8px;
+  }
+
+  .arena .a-mob .a-foot > * {
+    flex: 1;
+  }
+
+  .arena .a-sprite {
+    width: 66px;
+    height: 48px;
+    animation: a-hover 1s steps(2) infinite;
+  }
+
+  .arena .a-sprite.dead {
+    animation: a-die 0.6s steps(6) both;
+  }
+
+  .arena .a-boom {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    padding-left: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    font:
+      400 22px var(--silk),
+      monospace;
+    color: var(--a-gold);
+    animation: a-boom 0.9s steps(5) 0.3s both;
+    transform-origin: left center;
+  }
+
+  .arena .a-cleared {
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 2px dashed var(--a-green);
+    color: var(--a-green);
+    font:
+      400 14px var(--silk),
+      monospace;
+  }
+
+  .arena .a-bounty {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 20px;
+  }
+
+  .arena .a-bounty .id {
+    font-size: 12px;
+    color: var(--a-mute);
+    width: 60px;
+    flex: none;
+  }
+
+  .arena .a-bounty .nm {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .arena .a-bounty .st {
+    font-size: 12px;
+    color: var(--a-mute);
+  }
+
+  .arena .a-bounty .pts {
+    font:
+      400 20px var(--silk),
+      monospace;
+    width: 64px;
+    text-align: right;
+    flex: none;
+  }
+
+  .arena .a-bounty .a-tab {
+    height: 34px;
+  }
+
+  @media (max-width: 900px) {
+    .arena .a-hud {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 600px) {
+    .arena .a-title {
+      font-size: 40px;
+    }
+    .arena .a-bounty {
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      padding: 12px 16px;
+    }
+    .arena .a-bounty .nm {
+      flex-basis: calc(100% - 72px);
+    }
+    .arena .a-bounty .st {
+      flex: 1 1 auto;
+    }
+    .arena .a-bounty .id {
+      width: auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .arena .a-sprite.dead {
+      opacity: 0;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .arena .a-tabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .arena .a-tabs > * {
+      flex-shrink: 0;
+    }
+  }
+}

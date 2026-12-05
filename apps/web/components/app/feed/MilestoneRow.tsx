@@ -1,9 +1,12 @@
 'use client';
-import type { CSSProperties } from 'react';
-import { AvatarRing } from '@/components/app/shared/RatingBadge';
-import { formatMilestoneSubline, formatMilestoneTarget, rankFor } from '@fecpc/contracts';
+import './feed.styles.css';
+import { useState } from 'react';
+import { KudosButton } from '@/components/app/shared/Kudos';
+import { MemberFace } from '@/components/app/shared/MemberFace';
+import { formatMilestoneTarget } from '@fecpc/contracts';
 import type { MilestoneDTO } from '@fecpc/contracts';
 
+/** One milestone: yours is highlighted with who cheered you and a Share; anyone else's gets a kudos heart. */
 export function MilestoneRow({
   milestone,
   isOwner,
@@ -16,118 +19,75 @@ export function MilestoneRow({
   isOwner: boolean;
   isSystem: boolean;
   pending?: boolean;
-  onGiveKudos: (milestoneId: number) => void;
+  onGiveKudos: (milestoneId: number) => Promise<void> | void;
   onOpenMember: (userId: string, trigger?: HTMLElement | null) => void;
 }) {
-  const rank = rankFor(milestone.member_rating);
-  const targetText = formatMilestoneTarget(milestone.type, milestone.to_value);
-  const subline = formatMilestoneSubline(milestone);
+  const [shared, setShared] = useState(false);
+  const target = formatMilestoneTarget(milestone.type, milestone.to_value);
   const givers = milestone.recent_givers ?? [];
+  // Who cheered the owner, by name; no counts (kudos are a gesture, not a score).
+  const cheered =
+    milestone.kudos_count <= 0
+      ? 'No cheers yet'
+      : givers.length
+        ? `${givers.slice(0, 2).join(' and ')}${milestone.kudos_count > Math.min(2, givers.length) ? ' and others' : ''} cheered you`
+        : 'Members cheered you';
+  const face = (
+    <button
+      type="button"
+      className="ms-face"
+      onClick={(e) => onOpenMember(milestone.user_id, e.currentTarget)}
+      aria-label={`Open ${milestone.member_name}'s profile`}
+    >
+      <MemberFace url={milestone.member_avatar} name={milestone.member_name} size={32} />
+    </button>
+  );
 
-  const ownerCongratsLine = (() => {
-    if (!isOwner || milestone.kudos_count <= 0) return null;
-    const base = `${milestone.kudos_count} ${milestone.kudos_count === 1 ? 'person' : 'people'} congratulated you`;
-    if (givers.length === 0) return base;
-    const shown = givers.slice(0, 2).join(', ');
-    const extra = milestone.kudos_count - Math.min(2, givers.length);
-    return extra > 0 ? `${base} · ${shown} +${extra}` : `${base} · ${shown}`;
-  })();
-
-  const renderButton = () => {
-    if (isOwner) {
-      return (
-        <button
-          type="button"
-          className="btn xs ms-kudos-btn ms-kudos-btn--given"
-          disabled
-          title={
-            milestone.kudos_count > 0
-              ? `${milestone.kudos_count} ${milestone.kudos_count === 1 ? 'person' : 'people'} congratulated you`
-              : 'Your milestone'
-          }
-          aria-label={`Kudos ${milestone.kudos_count} on your milestone`}
-        >
-          Kudos{milestone.kudos_count > 0 && ` ${milestone.kudos_count}`} ✓
-        </button>
-      );
-    }
-
-    if (milestone.has_kudos) {
-      return (
-        <button
-          type="button"
-          className="btn xs ms-kudos-btn ms-kudos-btn--given"
-          disabled
-          title={`You congratulated ${milestone.member_name} (${milestone.kudos_count} total)`}
-          aria-label={`Congratulated ${milestone.member_name}`}
-        >
-          Kudos ✓
-        </button>
-      );
-    }
-
-    if (isSystem) {
-      return (
-        <button
-          type="button"
-          className="btn xs line ms-kudos-btn"
-          disabled
-          title="Operator accounts cannot give kudos"
-          aria-label="Cannot give kudos"
-        >
-          Kudos{milestone.kudos_count > 0 && ` ${milestone.kudos_count}`}
-        </button>
-      );
-    }
-
+  if (isOwner)
     return (
-      <button
-        type="button"
-        className="btn xs line ms-kudos-btn"
-        disabled={pending}
-        onClick={() => onGiveKudos(milestone.id)}
-        aria-label={`Give kudos to ${milestone.member_name} for reaching ${targetText}`}
-      >
-        Kudos{milestone.kudos_count > 0 && ` ${milestone.kudos_count}`}
-      </button>
+      <div className="ms-row mine">
+        {face}
+        <div className="grow min-w-0">
+          <p className="ms-n">You reached {target}</p>
+          <p className="shx-mono">{cheered}</p>
+        </div>
+        <button
+          type="button"
+          className="btn xs line"
+          onClick={async () => {
+            const text = `I reached ${target} on Codeforces with the FECPC club.`;
+            if (navigator.share) await navigator.share({ text }).catch(() => {});
+            else await navigator.clipboard?.writeText(text);
+            setShared(true);
+            setTimeout(() => setShared(false), 1400);
+          }}
+        >
+          {shared ? 'Copied' : 'Share'}
+        </button>
+      </div>
     );
-  };
 
   return (
     <div className="ms-row">
-      <button
-        type="button"
-        className="ms-avatar-btn"
-        onClick={(e) => onOpenMember(milestone.user_id, e.currentTarget)}
-        aria-label={`Open ${milestone.member_name}'s profile`}
-      >
-        <AvatarRing
-          name={milestone.member_name}
-          avatarUrl={milestone.member_avatar}
-          size={36}
-          ringWidth={2}
-          ringOffset={2}
-          rank={rank}
-        />
-      </button>
-
-      <div className="ms-body">
-        <div className="ms-headline">
-          <button
-            type="button"
-            className="ms-name-btn"
-            style={{ '--rank-text': rank.textColor, '--rank-color': rank.color } as CSSProperties}
-            onClick={(e) => onOpenMember(milestone.user_id, e.currentTarget)}
-          >
-            {milestone.member_name}
-          </button>{' '}
-          reached <strong>{targetText}</strong>
-        </div>
-        <div className="ms-subline">{subline}</div>
-        {ownerCongratsLine && <div className="ms-owner-signal">{ownerCongratsLine}</div>}
+      {face}
+      <div className="grow min-w-0">
+        <button
+          type="button"
+          className="ms-n ms-name"
+          onClick={(e) => onOpenMember(milestone.user_id, e.currentTarget)}
+        >
+          {milestone.member_name}
+        </button>
+        <p className="shx-mono">reached {target}</p>
       </div>
-
-      <div className="ms-action">{renderButton()}</div>
+      <KudosButton
+        icon
+        given={milestone.has_kudos}
+        disabled={pending || isSystem}
+        title={isSystem ? 'Operator accounts cannot give kudos' : undefined}
+        label={`Give kudos to ${milestone.member_name} for reaching ${target}`}
+        onGive={() => onGiveKudos(milestone.id)}
+      />
     </div>
   );
 }

@@ -1,27 +1,49 @@
 'use client';
+import './alumni.styles.css';
 import { SaveForm } from '@/components/app/SaveBar';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { InterviewTopic, InterviewProblem } from '@fecpc/contracts';
+
+const drawerInput = 'input td-in';
+
+const drawerBtn = 'btn sm';
+
+const sectionLabel = 'label td-l block';
 
 export function TopicDrawer({
   roadmapName = 'Data structures & algorithms',
   topic,
   problems,
   canManage,
+  canEditLink = false,
+  onSaveLink,
   onClose,
   onToggleProblem,
   onDeleteProblem,
   onAddProblem,
+  builtOn = [],
 }: {
   roadmapName?: string;
+  /** Names of the topics this one builds on (its parent in the tree). */
+  builtOn?: string[];
   topic: InterviewTopic;
   problems: InterviewProblem[];
   canManage: boolean;
+  /** CP head and president: set the topic's editorial link here. */
+  canEditLink?: boolean;
+  onSaveLink?: (link: string) => Promise<true | string | false>;
   onClose: () => void;
   onToggleProblem: (problemId: number, currentlySolved: boolean) => void;
   onDeleteProblem: (problemId: number) => void;
-  onAddProblem: (data: { title: string; url: string; difficulty: string }) => Promise<boolean>;
+  /** true once added; a string is why it was not. */
+  onAddProblem: (data: {
+    title: string;
+    url: string;
+    difficulty: string;
+  }) => Promise<true | string | false>;
 }) {
+  const [link, setLink] = useState(topic.link ?? '');
+  useEffect(() => setLink(topic.link ?? ''), [topic.id, topic.link]);
   const [newTitle, setNewTitle] = useState('');
   const [newUrl, setNewUrl] = useState('');
   const [newDiff, setNewDiff] = useState('easy');
@@ -41,435 +63,240 @@ export function TopicDrawer({
       url: newUrl.trim(),
       difficulty: newDiff,
     });
-    if (ok) clearNew();
+    if (ok === true) clearNew();
     return ok;
   };
 
+  // The next unsolved problem, in list order, for the footer's "Start next problem".
+  const next = problems.find((p) => !p.solved && p.url);
+
   return (
     <div
-      className="ov open"
+      className="td-scrim"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(11, 11, 11, 0.6)',
-        display: 'flex',
-        justifyContent: 'flex-end',
-        zIndex: 9999,
-        backdropFilter: 'blur(2px)',
-      }}
     >
-      <aside
-        className="md"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${topic.name} problems`}
-        style={{
-          position: 'relative',
-          display: 'block',
-          maxWidth: 480,
-          width: '100%',
-          alignSelf: 'stretch',
-          borderWidth: '0 0 0 2px',
-          borderColor: 'var(--line2, #0B0B0B)',
-          borderStyle: 'solid',
-          overflowY: 'auto',
-          padding: 32,
-          background: 'var(--panel, #F6F4EE)',
-          boxShadow: '-8px 0 24px rgba(0, 0, 0, 0.2)',
-          animation: 'rise 0.2s ease-out',
-        }}
-      >
-        {/* Close Button */}
-        <button
-          type="button"
-          aria-label="Close"
-          onClick={onClose}
-          style={{
-            minWidth: 44,
-            height: 44,
-            position: 'absolute',
-            right: 16,
-            top: 16,
-            background: 'var(--panel, #F6F4EE)',
-            border: '2px solid var(--line2, #0B0B0B)',
-            color: 'var(--ink, #0B0B0B)',
-            fontSize: 22,
-            lineHeight: 1,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontWeight: 700,
-          }}
-        >
-          ×
-        </button>
-
-        {/* Roadmap Breadcrumb */}
-        <div
-          className="m"
-          style={{
-            marginBottom: 8,
-            paddingRight: 56,
-            font: '11px ui-monospace, Menlo, monospace',
-            letterSpacing: '.06em',
-            textTransform: 'uppercase',
-            color: 'var(--dim, #5F5F5F)',
-          }}
-        >
-          {roadmapName}
+      <aside className="td-drawer" role="dialog" aria-modal="true" aria-labelledby="td-title">
+        <div className="td-head">
+          <div className="min-w-0 grow">
+            <p className="label">{roadmapName}</p>
+            <h2 id="td-title" className="td-title">
+              {topic.name}
+            </h2>
+          </div>
+          <button type="button" aria-label="Close" onClick={onClose} className="btn xs line td-x">
+            ✕
+          </button>
         </div>
 
-        {/* Topic Title */}
-        <h2
-          style={{ fontSize: 28, fontWeight: 700, margin: '0 0 8px', color: 'var(--ink, #0B0B0B)' }}
-        >
-          {topic.name}
-        </h2>
-        {topic.description && (
-          <p style={{ margin: '0 0 12px', fontSize: 14, color: 'var(--mut, #3B3A35)' }}>
-            {topic.description}
-          </p>
-        )}
-
-        {/* Progress Stats */}
-        <div
-          className="mo"
-          style={{
-            marginBottom: 8,
-            font: '13px ui-monospace, Menlo, monospace',
-            color: 'var(--ink, #0B0B0B)',
-            fontWeight: 600,
-          }}
-        >
-          {solvedCount} of {total} solved · {pct}%
-        </div>
-
-        <div
-          className="pb"
-          style={{ height: 8, background: 'var(--line, #DCD8CC)', marginBottom: 16 }}
-        >
-          <i
-            style={{
-              display: 'block',
-              height: '100%',
-              background: 'var(--ink, #0D0D0B)',
-              width: `${pct}%`,
-              transition: 'width 0.25s ease',
-            }}
-          />
-        </div>
-
-        {/* Editorial / playlist link, when the roadmap editors set one */}
-        {topic.link && (
-          <a
-            href={topic.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mo"
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              border: '2px solid var(--line2, #0B0B0B)',
-              padding: '12px 16px',
-              marginBottom: 32,
-              color: 'var(--ink, #0B0B0B)',
-              textDecoration: 'none',
-              background: 'var(--bg, #FFFFFF)',
-              font: '13px ui-monospace, Menlo, monospace',
-              fontWeight: 600,
-            }}
-          >
-            <span>Editorial playlist</span>
-            <span>↗</span>
-          </a>
-        )}
-
-        {/* Problems List */}
-        <section className="sc" style={{ marginBottom: 32 }}>
-          <div
-            className="m"
-            style={{
-              paddingBottom: 8,
-              borderBottom: '1px solid var(--line, #CFCBBF)',
-              marginBottom: 16,
-              font: '11px ui-monospace, Menlo, monospace',
-              letterSpacing: '.06em',
-              textTransform: 'uppercase',
-              color: 'var(--dim, #5F5F5F)',
-            }}
-          >
-            · Problems
+        <div className="td-body">
+          {topic.description && <p className="td-desc">{topic.description}</p>}
+          <div>
+            <div className="td-prog-t">
+              <span>
+                {solvedCount} of {total} solved
+              </span>
+              <span>{pct}%</span>
+            </div>
+            <span className="shx-bar td-prog">
+              <i style={{ width: `${pct}%`, background: 'var(--tone-good)' }} />
+            </span>
           </div>
 
-          {problems.length === 0 ? (
-            <div
-              className="m"
-              style={{
-                padding: '16px 0',
-                color: 'var(--dim, #5F5F5F)',
-                font: '11px ui-monospace, Menlo, monospace',
-              }}
+          {topic.link && (
+            <a href={topic.link} target="_blank" rel="noopener noreferrer" className="btn td-play">
+              <span className="flex items-center gap-2">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                Editorial playlist
+              </span>
+              <span aria-hidden>↗</span>
+            </a>
+          )}
+          {/* CP head and president set the editorial link here */}
+          {canEditLink && onSaveLink && (
+            <SaveForm
+              onSubmit={() => onSaveLink(link.trim())}
+              onDiscard={() => setLink(topic.link ?? '')}
+              baselineKey={`${topic.id}:${topic.link ?? ''}`}
+              label="Unsaved editorial link"
+              saveLabel="Save link"
             >
-              No problems added yet for this topic.
-            </div>
-          ) : (
-            problems.map((p) => {
-              const diffLower = (p.difficulty || 'easy').toLowerCase();
-              const isEasy = diffLower === 'easy';
-              const isMed = diffLower === 'medium';
-              const isHard = diffLower === 'hard';
-              const diffLabel = isEasy ? 'Easy' : isMed ? 'Medium' : 'Hard';
-
-              return (
-                <div
-                  key={p.id}
-                  className="r"
-                  style={{
-                    display: 'flex',
-                    gap: 12,
-                    alignItems: 'center',
-                    padding: '12px 0',
-                    borderTop: '1px solid var(--line, #CFCBBF)',
-                  }}
+              <label className="label td-l" htmlFor="t-link">
+                Editorial link
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="t-link"
+                  type="url"
+                  className="input td-in"
+                  maxLength={400}
+                  value={link}
+                  onChange={(e) => setLink(e.target.value)}
+                  placeholder="https://youtube.com/playlist?list=…"
+                />
+                <button
+                  type="submit"
+                  disabled={link.trim() === (topic.link ?? '')}
+                  className="btn xs whitespace-nowrap td-in-btn"
                 >
-                  <input
-                    type="checkbox"
-                    checked={Boolean(p.solved)}
-                    onChange={() => onToggleProblem(p.id, Boolean(p.solved))}
-                    aria-label={`Solved: ${p.title}`}
-                    style={{
-                      width: 20,
-                      minHeight: 20,
-                      cursor: 'pointer',
-                      border: '2px solid var(--line2, #0B0B0B)',
-                    }}
-                  />
-                  <span
-                    className="g"
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      fontSize: 14,
-                      fontWeight: 600,
-                      color: p.solved ? 'var(--dim, #5F5F5F)' : 'var(--ink, #0B0B0B)',
-                      textDecoration: p.solved ? 'line-through' : 'none',
-                    }}
-                  >
-                    {p.title}
-                  </span>
-
-                  {canManage && (
-                    <button
-                      type="button"
-                      className="sm"
-                      onClick={() => onDeleteProblem(p.id)}
-                      style={{
-                        minHeight: 28,
-                        padding: '0 8px',
-                        fontSize: 11,
-                        border: '1px solid var(--line2, #0B0B0B)',
-                        background: 'var(--panel, #F6F4EE)',
-                        color: 'var(--ink, #0B0B0B)',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Delete
-                    </button>
-                  )}
-
-                  {/* Difficulty pill */}
-                  <span
-                    className="tg"
-                    style={{
-                      margin: 0,
-                      font: '11px ui-monospace, Menlo, monospace',
-                      textTransform: 'uppercase',
-                      letterSpacing: '.06em',
-                      border: `1px solid ${isMed ? 'var(--acc, #1F3BFF)' : 'var(--line2, #0B0B0B)'}`,
-                      background: isHard ? 'var(--ink, #0B0B0B)' : 'var(--bg, #FFFFFF)',
-                      color: isMed
-                        ? 'var(--acc, #1F3BFF)'
-                        : isHard
-                          ? 'var(--on, #FFFFFF)'
-                          : 'var(--ink, #0B0B0B)',
-                      padding: '3px 8px',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {diffLabel}
-                  </span>
-
-                  {p.url && (
-                    <a
-                      href={p.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="m"
-                      style={{
-                        color: 'var(--ink, #0B0B0B)',
-                        textDecoration: 'none',
-                        fontWeight: 700,
-                        fontSize: 13,
-                      }}
-                      title="Open problem in new tab"
-                    >
-                      ↗
-                    </a>
-                  )}
-                </div>
-              );
-            })
+                  {link.trim() || !topic.link ? 'Save' : 'Remove'}
+                </button>
+              </div>
+            </SaveForm>
           )}
 
-          <div
-            className="m"
-            style={{
-              marginTop: 12,
-              font: '11px ui-monospace, Menlo, monospace',
-              letterSpacing: '.06em',
-              textTransform: 'uppercase',
-              color: 'var(--dim, #5F5F5F)',
-            }}
-          >
-            Showing {problems.length} of {problems.length}
+          {builtOn.length > 0 && (
+            <div>
+              <p className="label td-l">Builds on</p>
+              <div className="flex gap-1.5 flex-wrap">
+                {builtOn.map((b) => (
+                  <span key={b} className="td-tag">
+                    {b}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <p className="label td-l">Problems</p>
+            {problems.length === 0 ? (
+              <p className="body dim">No problems added yet for this topic.</p>
+            ) : (
+              problems.map((p) => {
+                const d = (p.difficulty || 'easy').toLowerCase() as 'easy' | 'medium' | 'hard';
+                return (
+                  <div
+                    key={p.id}
+                    className={`td-prob${p.solved ? ' done' : ''}${p.url ? ' link' : ''}`}
+                  >
+                    {/* A Codeforces problem is ticked by the Codeforces sync and cannot be unticked here. */}
+                    <input
+                      type="checkbox"
+                      checked={Boolean(p.solved)}
+                      disabled={Boolean(p.synced)}
+                      onChange={() => onToggleProblem(p.id, Boolean(p.solved))}
+                      aria-label={`Solved: ${p.title}`}
+                      title={p.synced ? 'Solved on Codeforces' : undefined}
+                      className="td-prob-chk"
+                    />
+                    {p.url ? (
+                      <a
+                        href={p.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="td-prob-t"
+                        title="Open problem in new tab"
+                      >
+                        {p.cf_id && <span className="td-prob-id">{p.cf_id}</span>}
+                        <span className="pname">{p.title}</span> <span aria-hidden>↗</span>
+                      </a>
+                    ) : (
+                      <span className="td-prob-t">
+                        <span className="pname">{p.title}</span>
+                      </span>
+                    )}
+                    {p.synced && <span className="td-prob-sync">synced</span>}
+                    {canManage && (
+                      <button
+                        type="button"
+                        className="td-del"
+                        aria-label={`Delete ${p.title}`}
+                        title="Delete"
+                        onClick={() => onDeleteProblem(p.id)}
+                      >
+                        ✕
+                      </button>
+                    )}
+                    <span className="td-diff" data-d={d}>
+                      {d}
+                    </span>
+                  </div>
+                );
+              })
+            )}
           </div>
-        </section>
 
-        {/* Add problem inline form (CP head and president) */}
-        {canManage && (
-          <SaveForm
-            onSubmit={handleCreate}
-            onDiscard={clearNew}
-            label="Unsaved problem"
-            saveLabel="Add problem"
-            className="in"
-            style={{
-              marginTop: 24,
-              borderTop: '2px solid var(--line2, #0B0B0B)',
-              paddingTop: 20,
-            }}
-          >
-            <div
-              className="m"
-              style={{
-                marginBottom: 12,
-                font: '11px ui-monospace, Menlo, monospace',
-                letterSpacing: '.06em',
-                textTransform: 'uppercase',
-                color: 'var(--dim, #5F5F5F)',
-                fontWeight: 700,
-              }}
+          {/* Add problem inline form (CP head and president) */}
+          {canManage && (
+            <SaveForm
+              onSubmit={handleCreate}
+              onDiscard={clearNew}
+              label="Unsaved problem"
+              saveLabel="Add problem"
+              className="td-add"
             >
-              Add problem · alumni and admin
-            </div>
+              <div className="label td-l">Add a problem</div>
 
-            <div className="f" style={{ marginBottom: 12 }}>
-              <label
-                className="m"
-                htmlFor="p-title"
-                style={{
-                  display: 'block',
-                  marginBottom: 6,
-                  font: '11px ui-monospace, Menlo, monospace',
-                  textTransform: 'uppercase',
-                  color: 'var(--dim, #5F5F5F)',
-                }}
-              >
-                Title
-              </label>
-              <input
-                id="p-title"
-                required
-                minLength={2}
-                maxLength={120}
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="e.g. Valid Anagram"
-                style={{
-                  border: '2px solid var(--line2, #0B0B0B)',
-                  background: 'var(--bg, #FFFFFF)',
-                  color: 'var(--ink, #0B0B0B)',
-                  padding: '10px 12px',
-                  fontSize: 14,
-                  width: '100%',
-                }}
-              />
-            </div>
+              <div className="mb-3">
+                <label className={sectionLabel} htmlFor="p-title">
+                  Title
+                </label>
+                <input
+                  id="p-title"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="e.g. Valid Anagram"
+                  className={drawerInput}
+                />
+              </div>
 
-            <div className="f" style={{ marginBottom: 12 }}>
-              <label
-                className="m"
-                htmlFor="p-url"
-                style={{
-                  display: 'block',
-                  marginBottom: 6,
-                  font: '11px ui-monospace, Menlo, monospace',
-                  textTransform: 'uppercase',
-                  color: 'var(--dim, #5F5F5F)',
-                }}
-              >
-                URL
-              </label>
-              <input
-                id="p-url"
-                type="url"
-                required
-                maxLength={500}
-                value={newUrl}
-                onChange={(e) => setNewUrl(e.target.value)}
-                placeholder="https://leetcode.com/problems/..."
-                style={{
-                  border: '2px solid var(--line2, #0B0B0B)',
-                  background: 'var(--bg, #FFFFFF)',
-                  color: 'var(--ink, #0B0B0B)',
-                  padding: '10px 12px',
-                  fontSize: 14,
-                  width: '100%',
-                }}
-              />
-            </div>
+              <div className="mb-3">
+                <label className={sectionLabel} htmlFor="p-url">
+                  URL
+                </label>
+                <input
+                  id="p-url"
+                  type="url"
+                  required
+                  maxLength={500}
+                  value={newUrl}
+                  onChange={(e) => setNewUrl(e.target.value)}
+                  placeholder="https://leetcode.com/problems/..."
+                  className={drawerInput}
+                />
+              </div>
 
-            <div className="f" style={{ marginBottom: 16 }}>
-              <label
-                className="m"
-                htmlFor="p-diff"
-                style={{
-                  display: 'block',
-                  marginBottom: 6,
-                  font: '11px ui-monospace, Menlo, monospace',
-                  textTransform: 'uppercase',
-                  color: 'var(--dim, #5F5F5F)',
-                }}
-              >
-                Difficulty
-              </label>
-              <select
-                id="p-diff"
-                value={newDiff}
-                onChange={(e) => setNewDiff(e.target.value)}
-                style={{
-                  border: '2px solid var(--line2, #0B0B0B)',
-                  background: 'var(--bg, #FFFFFF)',
-                  color: 'var(--ink, #0B0B0B)',
-                  padding: '10px 12px',
-                  fontSize: 14,
-                  width: '100%',
-                  cursor: 'pointer',
-                }}
-              >
-                <option value="easy">Easy</option>
-                <option value="medium">Medium</option>
-                <option value="hard">Hard</option>
-              </select>
-            </div>
-          </SaveForm>
-        )}
+              <div className="mb-4">
+                <label className={sectionLabel} htmlFor="p-diff">
+                  Difficulty
+                </label>
+                <select
+                  id="p-diff"
+                  value={newDiff}
+                  onChange={(e) => setNewDiff(e.target.value)}
+                  className="input td-in"
+                >
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+              </div>
+              <button type="submit" className={`${drawerBtn} w-full`}>
+                Add problem
+              </button>
+            </SaveForm>
+          )}
+        </div>
+
+        <div className="td-foot">
+          <a className="btn xs ghost" href="/club/community">
+            Ask in community
+          </a>
+          <span className="grow" />
+          {next && (
+            <a className="btn xs" href={next.url} target="_blank" rel="noopener noreferrer">
+              Start next problem ↗
+            </a>
+          )}
+        </div>
       </aside>
     </div>
   );

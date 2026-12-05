@@ -98,6 +98,10 @@ export type ClubEvent = {
   regOpen: boolean;
   roles: EventRole[];
   mine: EventEntry[];
+  /** List reads only: the first three participants signed up, first names. */
+  going?: { id: string; name: string }[];
+  /** List reads only: how many checked in. */
+  arrived?: number;
 };
 
 /** The public site's view of an upcoming event. */

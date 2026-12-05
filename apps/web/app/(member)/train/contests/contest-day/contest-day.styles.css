@@ -1,0 +1,389 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .cd-views {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .cd-stack {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cd-stack > .shx-card:first-child {
+    margin-bottom: 16px;
+  }
+
+  .cd-run {
+    padding: 20px 24px;
+  }
+
+  .cd-run-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+
+  .cd-title {
+    margin-top: 6px;
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .cd-timer {
+    font:
+      600 40px var(--mono),
+      monospace;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+
+  .cd-livebar {
+    position: relative;
+    height: 6px;
+    margin-top: 16px;
+    background: var(--sunk);
+    overflow: hidden;
+  }
+
+  .cd-livebar i::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 30px;
+    background: linear-gradient(90deg, transparent, #ffffff99);
+    animation: cd-scan 1.2s linear infinite;
+  }
+
+  .cd-times {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font:
+      12px var(--mono),
+      monospace;
+    color: var(--dim);
+  }
+
+  .cd-run-foot {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+  }
+
+  .cd-prev {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    flex-wrap: wrap;
+    padding: 18px 22px;
+  }
+
+  .cd-pick {
+    flex: 1 1 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .cd-pick .input {
+    font-weight: 600;
+  }
+
+  .cd-stats {
+    display: flex;
+    gap: 28px;
+  }
+
+  .cd-stats .label {
+    display: block;
+    font-size: 12px;
+  }
+
+  .cd-stats b {
+    display: block;
+    margin-top: 4px;
+    font-size: 24px;
+    font-weight: 600;
+  }
+
+  .cd-refresh .spin {
+    display: inline-block;
+    animation: td-rot 0.8s linear infinite;
+  }
+
+  .cd-legend {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-left: auto;
+    font:
+      12px var(--mono),
+      monospace;
+    color: var(--dim);
+  }
+
+  .cd-legend span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cd-legend .first {
+    background: var(--tone-good);
+  }
+
+  .cd-legend .ac {
+    background: var(--ok-soft);
+    border: 1px solid var(--tone-good);
+  }
+
+  .cd-legend .wa {
+    background: var(--bad-soft);
+    border: 1px solid var(--tone-urgent);
+  }
+
+  .cd-legend .pd {
+    background: var(--warn-soft);
+    border: 1px solid var(--warn);
+  }
+
+  .st-t {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font:
+      12px var(--mono),
+      monospace;
+  }
+
+  .st-t th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--panel);
+    border-bottom: 1.5px solid var(--line2);
+    padding: 10px 4px;
+    font-weight: 600;
+    color: var(--ink);
+    text-align: center;
+  }
+
+  .st-t td {
+    height: 46px;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+    text-align: center;
+  }
+
+  .st-t .team {
+    text-align: left;
+    padding-left: 8px;
+    min-width: 180px;
+  }
+
+  .st-t .pen {
+    text-align: right;
+    padding-right: 12px;
+    color: var(--dim);
+  }
+
+  .st-h {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .cd-b {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .st-acc {
+    position: relative;
+    width: 36px;
+    height: 3px;
+    background: var(--sunk);
+  }
+
+  .st-t tr.r {
+    animation: cd-rank 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  }
+
+  .st-t tr.r:hover td {
+    background: var(--sunk);
+  }
+
+  .st-t tr.me td {
+    background: color-mix(in srgb, var(--acc) 12%, var(--panel)) !important;
+  }
+
+  .st-t tr.me td:first-child {
+    box-shadow: inset 4px 0 0 var(--acc);
+  }
+
+  .st-t tr.pin td {
+    background: var(--warn-soft);
+  }
+
+  .st-t tfoot td {
+    height: 40px;
+    background: var(--sunk);
+    font-weight: 600;
+  }
+
+  .st-t tfoot tr.fs td {
+    color: var(--tone-good);
+    font-weight: 500;
+  }
+
+  .st-t tfoot tr.fs td.team {
+    color: var(--dim);
+    font-weight: 400;
+  }
+
+  .st-t tfoot .team,
+  .st-sum {
+    font-family: var(--sans), sans-serif;
+  }
+
+  .st-sum {
+    font-size: 18px;
+  }
+
+  .st-team {
+    display: block;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  .st-you {
+    margin-left: 6px;
+    padding: 1px 5px;
+    font-size: 12px;
+    background: var(--acc);
+    color: var(--on);
+  }
+
+  .st-nick {
+    display: block;
+    font:
+      12px var(--sans),
+      sans-serif;
+    color: var(--dim);
+  }
+
+  .st-solved {
+    font:
+      600 22px var(--sans),
+      sans-serif;
+    color: var(--acc);
+  }
+
+  .pinbtn {
+    margin-left: auto;
+    padding: 4px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    color: var(--dim);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .st-t tr:hover .pinbtn,
+  .st-t tr.pin .pinbtn,
+  .pinbtn:focus-visible {
+    opacity: 1;
+  }
+
+  .cellv {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    margin: 3px 2px;
+    line-height: 1.15;
+  }
+
+  .cellv b {
+    font-size: 13px;
+  }
+
+  .cellv small {
+    font-size: 12px;
+    opacity: 0.85;
+  }
+
+  .cellv.none {
+    color: var(--line);
+  }
+
+  .cellv.ac {
+    background: var(--ok-soft);
+    color: var(--tone-good);
+  }
+
+  .cellv.first {
+    background: var(--tone-good);
+    color: #fff;
+  }
+
+  .t-d .cellv.first {
+    color: #0b0b0b;
+  }
+
+  .cellv.wa {
+    background: var(--bad-soft);
+    color: var(--tone-urgent);
+  }
+
+  .cellv.pd {
+    background: var(--warn-soft);
+    color: var(--warn);
+    animation: cd-pend 1s ease-in-out infinite;
+  }
+
+  .cellv .balloon {
+    position: absolute;
+    top: -5px;
+    right: -3px;
+    animation: cd-bob 2.2s ease-in-out infinite;
+  }
+
+  @media (max-width: 860px) {
+    .cd-legend {
+      margin-left: 0;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .cd-views {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .cd-views > * {
+      flex-shrink: 0;
+    }
+  }
+}

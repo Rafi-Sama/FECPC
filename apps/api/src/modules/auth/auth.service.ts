@@ -328,7 +328,8 @@ export class AuthService {
 
   /**
    * Signs in the member already linked to this provider account, else links the first sign-in to the
-   * member whose email matches. A linked member can't be taken over by another provider account.
+   * member whose email matches. A linked member can't be taken over by another provider account. The operator
+   * (Super Admin) signs in this way too: on a new site it has no password (SUPER_ADMIN_EMAIL, db/migrate.ts).
    */
   private async oauthSignIn(
     col: 'google_sub' | 'github_id',
@@ -337,13 +338,13 @@ export class AuthService {
   ): Promise<AuthSessionResult> {
     const row = (
       await this.db.query(
-        `SELECT ${USER_COLS}, u.system, u.${col} AS linked FROM users u
+        `SELECT ${USER_COLS}, u.${col} AS linked FROM users u
          WHERE u.${col} = $1 OR (u.${col} IS NULL AND u.email = ANY($2))
          ORDER BY u.${col} IS NULL LIMIT 1`,
         [sub, emails],
       )
     ).rows[0];
-    if (!row || row.system || row.status !== 'active' || isSuspended(row)) {
+    if (!row || row.status !== 'active' || isSuspended(row)) {
       throw new DomainException(
         'No member account uses that address. Apply through a recruitment link first, or sign in with your password.',
         HttpStatus.FORBIDDEN,

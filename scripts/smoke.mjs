@@ -43,7 +43,13 @@ if (SMOKE_EMAIL && SMOKE_PASSWORD) {
   const state = await get('/api/state', { cookie });
   const body = state.ok ? await state.json() : null;
   check('state loads', state.status === 200 && !!body?.state?.me, state.status);
-  check('member page renders', (await get('/app', { cookie })).status === 200);
+  // Followed: the operator account is sent on to its desk. Landing on /login would mean the session was not taken.
+  const page = await fetch(base + '/today', { headers: { cookie } });
+  check(
+    'member page renders',
+    page.status === 200 && !new URL(page.url).pathname.startsWith('/login'),
+    `${page.status} ${page.url}`,
+  );
   const act = await fetch(base + '/api/act', {
     method: 'POST',
     headers: { ...json, cookie },

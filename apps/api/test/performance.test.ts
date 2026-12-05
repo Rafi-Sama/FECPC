@@ -1,6 +1,6 @@
 // The payload limits from docs/performance-audit.md: lists stay bounded and images travel as links.
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
 import type { AppState, ClubEvent } from '@fecpc/contracts';
 import {
   avatar,
@@ -60,8 +60,24 @@ test('roster: one cached body per view, cleared after a change', async () => {
   await db().query(`update users set name = 'Renamed' where id = 'tasnim'`);
   assert.equal((await rosterJson(db(), 'tasnim'))!.tag, a.tag, 'cached until forgotten');
   forgetShared();
-  assert.notEqual((await rosterJson(db(), 'tasnim'))!.tag, a.tag);
+  const b = (await rosterJson(db(), 'tasnim'))!;
+  assert.notEqual(b.tag, a.tag);
   assert.equal(await rosterJson(db(), 'nobody'), null);
+  // Past the 10 s TTL a copy still answers once while it rebuilds; past a minute it is rebuilt first.
+  mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  try {
+    await db().query(`update users set name = 'Renamed again' where id = 'tasnim'`);
+    mock.timers.tick(11_000);
+    assert.equal((await rosterJson(db(), 'tasnim'))!.tag, b.tag, 'stale copy, rebuild started');
+    await new Promise((r) => setTimeout(r, 200));
+    const c = (await rosterJson(db(), 'tasnim'))!;
+    assert.notEqual(c.tag, b.tag, 'rebuilt');
+    await db().query(`update users set name = 'Renamed thrice' where id = 'tasnim'`);
+    mock.timers.tick(61_000);
+    assert.notEqual((await rosterJson(db(), 'tasnim'))!.tag, c.tag, 'too old to answer with');
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('admin dashboard: member counts are counted on the server', async () => {
@@ -111,6 +127,19 @@ test('alumni jobs: 30 a page, with the total of every match', async () => {
   const rest = await listAlumniJobs(db(), 'tasnim', { offset: 30 });
   assert.equal(rest.jobs.length, first.total - 30);
   assert.equal(new Set([...first.jobs, ...rest.jobs].map((j) => j.id)).size, first.total);
+  const last = rest.jobs.at(-1)!;
+  const one = await listAlumniJobs(db(), 'tasnim', { id: Number(last.id) });
+  assert.deepEqual(
+    [one.total, one.jobs.map((j) => j.id)],
+    [1, [last.id]],
+    'one job by id, for a link',
+  );
+  await db().query(`update alumni_jobs set closed_at = now() where id = $1`, [last.id]);
+  assert.equal(
+    (await listAlumniJobs(db(), 'tasnim', { id: Number(last.id) })).total,
+    0,
+    'closed: gone',
+  );
 });
 
 test('blogs: the list carries a preview, getBlogPost the whole post', async () => {

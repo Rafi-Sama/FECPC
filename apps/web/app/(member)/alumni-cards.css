@@ -1,0 +1,351 @@
+/* Entrances start at opacity 0.01, not 0: the same look, but Chrome counts the element as painted from the first
+ frame, so staggered cards do not push Largest Contentful Paint past hydration. */
+/* ==========================================================================
+   FECPC ALUMNI CARD & MINI CARD DESIGN SYSTEM
+   Exact animations, transitions, and styles from prototype HTML templates
+   ========================================================================== */
+:root {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --snap: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --shadow-hard: 4px 4px 0 rgba(0, 0, 0, 0.2);
+  --shadow-hover: 6px 6px 0 rgba(0, 0, 0, 0.2);
+  --shadow-accent: 8px 8px 0 var(--acc);
+  --hero: var(--acc, #1d4ed8);
+  --hero-ink: var(--on, #ffffff);
+}
+
+.t-d,
+body.t-d {
+  --hero: var(--acc, #ff5a1f);
+  --hero-ink: #0c0c0d;
+  --shadow-hard: 4px 4px 0 #000;
+  --shadow-hover: 6px 6px 0 #000;
+}
+
+/* ==========================================================================
+   PARTICLES & TOAST
+   ========================================================================== */
+.alumni-spark {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  background: var(--acc);
+  pointer-events: none;
+  z-index: 10001;
+  animation: alumniSpark 0.7s var(--ease) forwards;
+}
+
+@keyframes alumniSpark {
+  to {
+    transform: translate(var(--dx), var(--dy)) rotate(180deg) scale(0);
+    opacity: 0;
+  }
+}
+
+.alumni-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  background: var(--hi);
+  color: var(--bg);
+  font-family: var(--mono, 'JetBrains Mono', monospace);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 12px 18px;
+  border: 2px solid var(--line2);
+  box-shadow: var(--shadow-accent);
+  transform: translate(-50%, 160%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 0.35s var(--ease),
+    opacity 0.2s,
+    visibility 0s 0.35s;
+  z-index: 10000;
+}
+
+.alumni-toast.on {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/* Lists show many cards at once, so a card enters as one piece (transform and opacity, which the compositor runs)
+   and loops run only on hover. Staggered per-element, per-pixel, per-letter and clip-path entrances, and two
+   endless loops per card, cost ~0.5–1.5 s of style recalculation on a phone (docs/performance-audit.md). */
+@keyframes miniCardIn {
+  from {
+    opacity: 0.01;
+    transform: translateY(24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Banner */
+
+/* Avatar overlapping banner */
+@keyframes miniWiggle {
+  50% {
+    transform: scale(0.55);
+  }
+}
+
+@keyframes miniPing {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+/* Mini Content */
+
+/* Mini Foot */
+@keyframes miniBlink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes miniStamp {
+  50% {
+    transform: scale(1.15) rotate(-3deg);
+  }
+}
+
+.alumni-modal-controls {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 10px;
+  z-index: 10002;
+}
+
+.alumni-ctl {
+  background: var(--panel);
+  border: 2px solid var(--line2);
+  padding: 8px 14px;
+  cursor: pointer;
+  font-family: var(--mono, 'JetBrains Mono', monospace);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--hi);
+  box-shadow: var(--shadow-hard);
+  transition:
+    transform 0.1s var(--snap),
+    box-shadow 0.1s,
+    background 0.1s,
+    color 0.1s;
+}
+
+.alumni-ctl:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: var(--shadow-hover);
+  background: var(--acc);
+  color: var(--on);
+  border-color: var(--acc);
+}
+
+.alumni-ctl:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+@keyframes fullCardIn {
+  from {
+    opacity: 0.01;
+    transform: translateY(28px) scale(0.985);
+    clip-path: inset(0 0 100% 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes fullRise {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fullSweep {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes fullWmIn {
+  from {
+    opacity: 0.01;
+    transform: translate(90px, 0);
+  }
+
+  to {
+    opacity: 0.5;
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes fullPix {
+  from {
+    opacity: 0.01;
+    transform: scale(0);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes fullWiggle {
+  50% {
+    transform: scale(0.6);
+  }
+}
+
+@keyframes fullPing {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@keyframes fullLetter {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fullDraw {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes fullDrawTo {
+  to {
+    transform: scaleX(var(--w));
+  }
+}
+
+@keyframes fullPanelIn {
+  from {
+    opacity: 0.01;
+    transform: translateX(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* CAREER PATH */
+@keyframes fullGrowY {
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes fullOut {
+  to {
+    opacity: 0;
+    transform: translateX(40px);
+    height: 0;
+    padding: 0;
+    border-width: 0;
+  }
+}
+
+@keyframes fullBlink {
+  50% {
+    opacity: 0.01;
+  }
+}
+
+@keyframes fullWipe {
+  from {
+    opacity: 1;
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes fullDash {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fullFade1 {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fullRingp {
+  from {
+    opacity: 0.9;
+    transform: scale(0.7);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@keyframes jobIn {
+  from {
+    opacity: 0.01;
+    transform: translateX(-28px) skewX(-6deg);
+  }
+
+  60% {
+    opacity: 1;
+    transform: translateX(4px) skewX(1deg);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes blogIn {
+  from {
+    opacity: 0.01;
+    transform: perspective(900px) rotateX(-18deg) translateY(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

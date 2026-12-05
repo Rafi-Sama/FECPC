@@ -1,0 +1,314 @@
+'use client';
+import './id.styles.css';
+
+import { SaveForm } from '@/components/app/SaveBar';
+import Link from 'next/link';
+import { notFound, useParams } from 'next/navigation';
+import { useState } from 'react';
+import { EventAdmin } from '@/components/app/events/EventAdmin';
+import { SignUp } from '@/components/app/events/SignUp';
+import { CertPreview } from '@/components/app/events/CertPreview';
+import { EventHead } from '@/components/app/events/EventHead';
+import { useStore } from '@/components/app/Store';
+import { type EventDetail } from '@fecpc/contracts';
+import { clubNow, fmtWhen, renderCertificate, useEventsQuery } from '@/lib/events';
+
+const kicker = 'mono text-[14px] font-bold uppercase tracking-[0.08em]';
+const note = 'mono text-dim text-[14px]';
+
+const CERT_NAME: Record<string, string> = {
+  participant: 'Participation',
+  winner1: '1st place',
+  winner2: '2nd place',
+  winner3: '3rd place',
+};
+
+export default function EventDetailPage({ initial }: { initial?: EventDetail }) {
+  const { id } = useParams<{ id: string }>();
+  const { data: e, reload } = useEventsQuery<EventDetail>({ action: 'event', id }, initial);
+  if (e === null) notFound();
+  if (!e) return <div className="page" aria-busy="true" />;
+
+  const entry = (roleId: number | null) => e.mine.find((x) => x.roleId === roleId);
+  const tookPart = e.mine.some((x) => x.status === 'approved');
+  const over = e.status === 'completed' || e.status === 'cancelled';
+  const left = e.seats === null ? null : Math.max(0, e.seats - e.taken);
+  const certName = (k: string) =>
+    CERT_NAME[k] ?? e.roles.find((r) => `role:${r.id}` === k)?.title ?? k;
+
+  const renderMemberParticipation = (isOrg = false) => (
+    <div className="stack gap-[1rem]">
+      {e.certificates.length ? (
+        <div className="panel">
+          <div className="ph">
+            <span className={kicker}>Your certificates</span>
+          </div>
+          <div className="st stack">
+            {e.certificates.map((c) => (
+              <div key={c.code} className="stack">
+                <span className="mono text-[14px] font-semibold">
+                  {certName(c.kind)} <span className="text-dim">({c.code})</span>
+                </span>
+                <CertPreview html={c.html} title={`${certName(c.kind)} certificate preview`} />
+                <div className="row gap-2 mt-2">
+                  <span className={note}>Download:</span>
+                  {(['png', 'jpeg'] as const).map((t) => (
+                    <button
+                      key={t}
+                      className="eb"
+                      type="button"
+                      onClick={() => renderCertificate(c.html, t, `${e.id}-${c.code}`)}
+                    >
+                      {t.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : e.status === 'completed' && tookPart ? (
+        <div className="panel">
+          <div className="ph">
+            <span className={kicker}>Your certificates</span>
+          </div>
+          <div className="st">
+            <p className="mono text-dim text-[14px] m-0">
+              Not issued yet. They will appear here to download.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="panel">
+          <div className="ph flex justify-between items-center">
+            <span className={kicker}>Participate</span>
+            {e.mode === 'platform' && left !== null && (
+              <span className={note}>
+                {left} of {e.seats} left
+              </span>
+            )}
+          </div>
+          <div className="st stack">
+            <SignUp
+              eventId={e.id}
+              mode={e.mode}
+              formUrl={e.formUrl}
+              fields={e.fields}
+              entry={entry(null)}
+              open={e.regOpen && left !== 0}
+              locked={over}
+              closedText={
+                over
+                  ? `This event is ${e.status}.`
+                  : left === 0 && e.regOpen
+                    ? 'Full.'
+                    : e.regOpens && e.regOpens > clubNow()
+                      ? `Sign-up opens ${fmtWhen(e.regOpens)}.`
+                      : 'Registration is not open.'
+              }
+              done={reload}
+            />
+            {e.fee > 0 && entry(null)?.status === 'approved' && (
+              <Link
+                className="eb text-center mt-2"
+
+                href="/club/finance"
+              >
+                Pay ৳{e.fee}
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
+      {e.status === 'completed' && tookPart && <FeedbackForm e={e} done={reload} />}
+      {['open', 'closed', 'ongoing'].includes(e.status) &&
+        (e.admin ||
+          (entry(null)?.status === 'approved' &&
+            e.startsAt.slice(0, 10) <= clubNow().slice(0, 10))) && <CheckIn e={e} />}
+
+      {!over &&
+        !isOrg &&
+        e.roles.map((r) => (
+          <div key={r.id} className="panel">
+            <div className="ph">
+              <span className={kicker}>{r.title}</span>
+            </div>
+            <div className="st stack">
+              {r.about && <span className="mono text-dim text-[14px] mb-2 block">{r.about}</span>}
+              <SignUp
+                eventId={e.id}
+                roleId={r.id}
+                mode={r.mode}
+                formUrl={r.formUrl}
+                fields={r.fields}
+                entry={entry(r.id)}
+                open={['published', 'open', 'closed'].includes(e.status)}
+                closedText="Applications are closed."
+                done={reload}
+              />
+            </div>
+          </div>
+        ))}
+    </div>
+  );
+
+  return (
+    <div className="page ev-detail">
+      <div className="top mono">
+        <span>
+          <Link href="/club/events" className="underline underline-offset-2">
+            Events
+          </Link>{' '}
+          &nbsp;/&nbsp; {e.title}
+        </span>
+        {e.admin && (
+          <span className="live">
+            <i />
+            Organizer mode · edit in place
+          </span>
+        )}
+      </div>
+
+      <div className="[&&]:[display:grid] [&&]:grid-cols-[minmax(0,_1fr)_340px] [&&]:gap-9 [&&]:[align-items:start] [@media(max-width:992px)]:grid-cols-[minmax(0,_1fr)] [@media(max-width:980px)]:[&&&]:grid-cols-[1fr]">
+        {/* Left Column: The Event Canvas */}
+        <EventHead e={e} reload={reload} />
+
+        {/* Right Column: The Command Rail Sidebar */}
+        <aside className="ev-side">
+          {e.admin ? (
+            <>
+              <EventAdmin e={e} reload={reload} />
+              {(tookPart || e.certificates.length > 0) && (
+                <details className="panel py-3 px-4">
+                  <summary className="mono cursor-pointer font-semibold">
+                    My Attendance &amp; Certificates
+                  </summary>
+                  <div className="mt-3">{renderMemberParticipation(true)}</div>
+                </details>
+              )}
+            </>
+          ) : (
+            renderMemberParticipation(false)
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/** The room code on the projector marks you present (+XP). Organisers see the code here. */
+function CheckIn({ e }: { e: EventDetail }) {
+  const { s, act } = useStore();
+  const [code, setCode] = useState('');
+  const room = e.admin?.checkin;
+  const approved = e.mine.some((x) => x.roleId === null && x.status === 'approved');
+  return (
+    <form
+      className="panel"
+      onSubmit={async (x) => {
+        x.preventDefault();
+        if (await act('attend', { eventId: e.id, code })) setCode('');
+      }}
+    >
+      <div className="ph">
+        <span className={kicker}>Check in</span>
+      </div>
+      <div className="st stack">
+        {room && (
+          <div className="ev-code [display:grid] gap-[4px] p-4 [border:2px_dashed_var(--acc)] [justify-items:center] mb-3">
+            <span className={note}>ROOM CODE</span>
+            <span className="mono text-[32px] font-bold tracking-[0.1em]">{room.code}</span>
+            <span className={note}>{room.arrived} checked in</span>
+          </div>
+        )}
+        {!approved ? null : s.present.includes(e.id) ? (
+          <p className="ok">You are checked in.</p>
+        ) : (
+          <div className="row">
+            <input
+              className="form-control"
+              aria-label="Room code"
+              placeholder="Code on the projector"
+              value={code}
+              maxLength={12}
+              onChange={(x) => setCode(x.target.value)}
+            />
+            <button className="btn xs solid" disabled={code.trim().length < 4}>
+              Check in
+            </button>
+          </div>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function FeedbackForm({ e, done }: { e: EventDetail; done: () => void }) {
+  const { act } = useStore();
+  const [rating, setRating] = useState(0); // 0 = not rated yet
+  const [body, setBody] = useState('');
+  if (e.feedback)
+    return (
+      <section className="sidebar-panel">
+        <div className="sidebar-header">
+          <span>Feedback</span>
+        </div>
+        <div className="sidebar-content">
+          <p className="ok">Thanks. You rated it {e.feedback.rating}/5.</p>
+        </div>
+      </section>
+    );
+  return (
+    <SaveForm
+      className="sidebar-panel stack"
+      label="Feedback not sent"
+      saveLabel="Send feedback"
+      extraDirty={rating > 0}
+      onDiscard={() => {
+        setRating(0);
+        setBody('');
+      }}
+      onSubmit={async () => {
+        if (!rating) return 'Pick a rating from 1 to 5 first.';
+        const ok = await act('eventFeedback', { eventId: e.id, rating, body: body.trim() });
+        if (ok) done();
+        return ok;
+      }}
+    >
+      <div className="sidebar-header">
+        <span>How was it?</span>
+      </div>
+      <div className="sidebar-content stack">
+        <div className="row" role="radiogroup" aria-label="Rating">
+          {[1, 2, 3, 4, 5].map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={rating === v}
+              className={`tag tab ${rating === v ? 'on' : ''}`}
+              onClick={() => setRating(v)}
+            >
+              {v}
+            </button>
+          ))}
+        </div>
+        <textarea
+          className="form-control"
+          aria-label="What should change next time?"
+          placeholder="What should change next time?"
+          rows={3}
+          maxLength={2000}
+          value={body}
+          onChange={(x) => setBody(x.target.value)}
+        />
+        <div>
+          <button type="submit" className="btn sm">
+            Send feedback
+          </button>
+        </div>
+      </div>
+    </SaveForm>
+  );
+}

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import {
   XP,
+  walletsOf,
+  xpRates,
+  earnCounts,
   earned,
   InviteAcceptSchema,
   PasswordChangeSchema,
@@ -18,9 +21,14 @@ import {
   getMemberProfile,
   listFeedPosts,
   listFeedReports,
+  listAlumniJobs,
   listIdeas,
   listMembers,
+  spreadAuthors,
 } from '../src/modules/member-area/actions.ts';
+import { xpHistory } from '../src/modules/member-area/state.ts';
+import { members as membersQuery } from '../src/modules/member-area/queries.ts';
+import type { AnnualReport } from '@fecpc/contracts';
 import { getTeam, lineDiff } from '../src/modules/member-area/teams.ts';
 import { auditQuery } from '../src/modules/member-area/actions.ts';
 import { eventsQuery, verifyCertificate } from '../src/modules/member-area/events.ts';
@@ -43,7 +51,13 @@ import {
   listRecentMilestones,
 } from '../src/modules/member-area/milestones.ts';
 import { setup } from '../src/db/seed-data.ts';
-import { loadState, today } from '../src/modules/member-area/state.ts';
+import {
+  applicants,
+  duesMembers,
+  loadRoster,
+  loadState,
+  today,
+} from '../src/modules/member-area/state.ts';
 import { CONTRIBUTION } from '@fecpc/content/member-area';
 
 process.env.DATABASE_URL = (
@@ -198,7 +212,7 @@ test('visibility: each role receives only the datasets it has a capability for',
     president = await st('tanvir'),
     cpHead = await st('nadia');
   assert.deepEqual(Object.keys(member.office), []);
-  assert.deepEqual([member.s.queue, member.s.exp, member.s.apps], [{}, {}, {}]);
+  assert.deepEqual([member.s.queue, member.s.exp, member.office.recruit], [{}, {}, undefined]);
   await refused(403, auditQuery(db(), 'tasnim', {}));
   assert.deepEqual(Object.keys(cpHead.office).sort(), ['ops']);
   assert.deepEqual(Object.keys(treasurer.office).sort(), [
@@ -266,6 +280,9 @@ test('progress: only real items are accepted; XP follows', async () => {
   await act('shuvo', { type: 'checkin' });
   await act('shuvo', { type: 'toggle', list: 'done', id: 'wiki:icpc' });
   await refused(403, act('shuvo', { type: 'toggle', list: 'done', id: 'wiki:nope' }));
+  // Reaching the end and pressing the button both send this; the second changes nothing, and unmarking is refused.
+  await act('shuvo', { type: 'toggle', list: 'done', id: 'wiki:icpc', on: true });
+  await refused(403, act('shuvo', { type: 'toggle', list: 'done', id: 'wiki:icpc' }));
   await refused(400, act('shuvo', { type: 'toggle', list: 'lessons', id: 'dp:0' }));
   const s = (await st('shuvo')).s;
   assert.ok(s.solved.includes('282A') && s.checkin);
@@ -273,6 +290,60 @@ test('progress: only real items are accepted; XP follows', async () => {
   assert.equal(earned(s) - x0, XP.checkin + XP.resource);
   await act('shuvo', { type: 'toggle', list: 'solved', id: '282A' });
   assert.equal((await st('shuvo')).s.solved.includes('282A'), false);
+});
+test('wiki: the Secretary or President edits pages and gives points for suggestions', async () => {
+  const page = { title: 'Lab rules', cat: 'Club', body: 'Log out.\n\nClean up.' };
+  await refused(403, act('shuvo', { type: 'wikiSave', ...page }));
+  await act('sadia', { type: 'wikiSave', ...page }); // secretary
+  await refused(409, act('tanvir', { type: 'wikiSave', ...page }));
+  await act('tanvir', { type: 'wikiSave', ...page, id: 'lab-rules', body: 'Log out.' }); // president
+  await act('tanvir', {
+    type: 'wikiSave',
+    ...page,
+    id: 'lab-rules',
+    body: 'Log out.',
+    related: ['icpc', 'nope'],
+  });
+  const w = (await st('shuvo')).wiki.find((x) => x.id === 'lab-rules')!;
+  assert.deepEqual([w.rev, w.body, w.related], [3, ['Log out.'], ['icpc']]);
+  // A vote can change or be taken back; one per member.
+  await act('shuvo', { type: 'wikiVote', page: 'lab-rules', value: 1 });
+  await act('shuvo', { type: 'wikiVote', page: 'lab-rules', value: 1 });
+  assert.equal((await st('shuvo')).wiki.find((x) => x.id === 'lab-rules')!.up, 1);
+  await act('shuvo', { type: 'wikiVote', page: 'lab-rules', value: -1 });
+  const v = await st('shuvo');
+  assert.deepEqual(
+    [v.wiki.find((x) => x.id === 'lab-rules')!.up, v.wikiVotes['lab-rules']],
+    [0, -1],
+  );
+
+  const x0 = earned((await st('shuvo')).s);
+  await refused(
+    400,
+    act('shuvo', { type: 'wikiSuggest', page: 'lab-rules', kind: 'Fix', body: 'x' }),
+  );
+  await act('shuvo', {
+    type: 'wikiSuggest',
+    page: 'lab-rules',
+    kind: 'Add',
+    body: 'Add: no food.',
+  });
+  await act('shuvo', { type: 'wikiSuggest', page: 'lab-rules', kind: 'Fix', body: 'Typo in 01.' });
+  const [b, a] = (await st('sadia')).wikiSuggestions.filter((g) => g.page === 'lab-rules');
+  await refused(403, act('shuvo', { type: 'wikiReview', id: a!.id, decision: 'merge' }));
+  await act('sadia', { type: 'wikiSuggest', page: 'lab-rules', kind: 'Fix', body: 'My own fix.' });
+  const own = (await st('sadia')).wikiSuggestions.find((g) => g.mine)!;
+  await refused(404, act('sadia', { type: 'wikiReview', id: own.id, decision: 'merge' }));
+  await act('sadia', { type: 'wikiReview', id: a!.id, decision: 'merge' });
+  await refused(404, act('tanvir', { type: 'wikiReview', id: a!.id, decision: 'merge' })); // once only
+  await act('tanvir', { type: 'wikiReview', id: b!.id, decision: 'decline' });
+  assert.equal(earned((await st('shuvo')).s) - x0, XP.wikiMerge);
+  await refused(403, act('shuvo', { type: 'wikiDelete', id: 'lab-rules' }));
+  await act('sadia', { type: 'wikiDelete', id: 'lab-rules' });
+  assert.equal(
+    (await st('shuvo')).wiki.some((x) => x.id === 'lab-rules'),
+    false,
+  );
 });
 test('progress: simultaneous writes by one member never lose an update', async () => {
   const ids = ['282A', '118A', '266A', '160A', '1352C', '26A', '230B', '1512B'];
@@ -313,9 +384,19 @@ test('daily quiz: five fixed picks, answers hidden until picked, one answer each
   );
   const q = s.quiz[0]!;
   await act('shuvo', { type: 'quizAnswer', id: q.id, pick: 1, isCorrect: true });
-  const after = (await st('shuvo')).quiz[0]!;
+  const mine = await st('shuvo');
+  const after = mine.quiz[0]!;
   assert.equal(after.picked, 1);
   assert.equal(typeof after.answer, 'number');
+  assert.equal(
+    after.clubRight,
+    after.answer === 1 ? 100 : 0,
+    'the club share counts today’s answers',
+  );
+  assert.equal(typeof after.why, 'string', 'the explanation comes with the answer');
+  assert.equal(mine.quiz[1]!.why, null, 'and not before');
+  assert.ok(mine.quizDays.length >= 1);
+  assert.ok(mine.quizBoard.some((b) => b.id === 'shuvo'));
   await refused(409, act('shuvo', { type: 'quizAnswer', id: q.id, pick: 2 }));
   await refused(400, act('shuvo', { type: 'quizAnswer', id: q.id, pick: 4 }));
   const bank = (await st('nadia')).quizBank!;
@@ -394,7 +475,7 @@ test('sync: registrations, kudos and poll votes are counted across members', asy
   const seen = await st('tasnim');
   const list = (await eventsQuery(db(), 'tasnim', { action: 'list' })) as ClubEvent[];
   assert.equal(list.find((e) => e.id === 'git-night')!.taken, 2);
-  assert.equal(seen.counts.kudos['member:shuvo'], 1);
+  assert.equal((await loadRoster(db(), 'tasnim'))!.find((m) => m.id === 'shuvo')!.kudos, 1);
   assert.deepEqual(seen.counts.votes[p1], { Sunday: 1, Saturday: 1 });
   await refused(403, act('priya', { type: 'deletePoll', id: p1 }));
   await act('sadia', { type: 'deletePoll', id: p1 });
@@ -435,8 +516,12 @@ test('feed moderation and announcement removal are role-gated and audited', asyn
     act('shuvo', { type: 'moderateFeedPost', postId: post.id, decision: 'remove' }),
   );
   assert.equal((await listFeedReports(db(), 'sadia')).items[0]!.id, post.id); // secretary
+  // Moderators get a to-review line in the inbox; members do not.
+  assert.ok((await st('sadia')).inbox.some((n) => n.id.startsWith('n:reports:')));
+  assert.ok(!(await st('shuvo')).inbox.some((n) => n.id.startsWith('n:reports:')));
   await act('sadia', { type: 'moderateFeedPost', postId: post.id, decision: 'dismiss' });
   assert.equal((await listFeedReports(db(), 'sadia')).items.length, 0);
+  assert.ok(!(await st('sadia')).inbox.some((n) => n.id.startsWith('n:reports:')));
   await act('sadia', { type: 'moderateFeedPost', postId: post.id, decision: 'remove' });
   assert.equal((await listFeedPosts(db(), 'priya', { q: 'Spam spam' })).items.length, 0);
 
@@ -610,14 +695,14 @@ test("payments: validated, one transaction ID pays once, and the Treasurer's dec
   const ok = {
     type: 'pay',
     invoice: TERM,
-    via: 'bKash',
+    wallet: 'bkash',
     trx: 'bk12345678',
     sender: '01712345678',
   };
   await refused(400, act('tasnim', { ...ok, trx: 'short' }));
   await refused(400, act('tasnim', { ...ok, trx: "BK1234'; DROP" }));
   await refused(400, act('tasnim', { ...ok, sender: '12345' }));
-  await refused(400, act('tasnim', { ...ok, via: 'PayPal' }));
+  await refused(400, act('tasnim', { ...ok, wallet: 'paypal' }));
   await refused(403, act('tasnim', { ...ok, invoice: 'INV-0000' }));
   await act('tasnim', ok);
   await refused(409, act('tasnim', { ...ok, trx: 'BK99999999' })); // one live payment per invoice
@@ -663,7 +748,7 @@ test('payments: a rejected payment can be resubmitted; nobody verifies their own
     act('anika', {
       type: 'pay',
       invoice: 'EV-hack-night',
-      via: 'Nagad',
+      wallet: 'nagad',
       trx: 'NGOWN00001',
       sender: '01812345678',
     }),
@@ -672,7 +757,7 @@ test('payments: a rejected payment can be resubmitted; nobody verifies their own
   await act('anika', {
     type: 'pay',
     invoice: 'EV-hack-night',
-    via: 'Nagad',
+    wallet: 'nagad',
     trx: 'NGOWN00001',
     sender: '01812345678',
   });
@@ -705,7 +790,7 @@ test('payments: a rejected payment can be resubmitted; nobody verifies their own
   await act('anika', {
     type: 'pay',
     invoice: 'EV-hack-night',
-    via: 'Nagad',
+    wallet: 'nagad',
     trx: 'NGOWN00001',
     sender: '01812345678',
   }); // the same ID again: a wrong rejection is recoverable
@@ -715,7 +800,7 @@ test('payments: a rejected payment can be resubmitted; nobody verifies their own
     act('priya', {
       type: 'pay',
       invoice: TERM,
-      via: 'Nagad',
+      wallet: 'nagad',
       trx: 'NGOWN00001',
       sender: '01812345678',
     }),
@@ -813,7 +898,7 @@ test('waivers: requests are gone; a waiver granted earlier still settles its inv
     act('zz_w', {
       type: 'pay',
       invoice: TERM,
-      via: 'bKash',
+      wallet: 'bkash',
       trx: 'ZZWAIVE001',
       sender: '01700000001',
     }),
@@ -882,7 +967,7 @@ test('recruitment: links are officer-only; the form is validated; batch comes fr
   await refused(409, apply(db(), { ...form, email: 'tasnim@fecpc.example' })); // already a member
   await apply(db(), form);
   await refused(409, apply(db(), form));
-  const row = (await st('sadia')).office.recruit!.applicants.find((a) => a.name === 'Rina Akter')!;
+  const row = (await applicants(db(), 'sadia')).find((a) => a.name === 'Rina Akter')!;
   assert.deepEqual(
     [row.batch, row.phone, row.email, row.photo, row.answers],
     [26, '01712345678', 'rina@example.com', true, [{ q: 'Own a laptop?', a: 'yes' }]],
@@ -976,7 +1061,7 @@ test('recruitment: CSV rows become pending applicants, deduplicated; a rejection
     rows: [row(1), row(2), row(3, 'CSV1@example.com'), row(4, 'tasnim@fecpc.example')],
   })) as string;
   assert.match(info, /^2 applicants added for review\. 2 skipped/);
-  const mine = (await st('sadia')).office.recruit!.applicants.filter((a) => a.link === link.id);
+  const mine = (await applicants(db(), 'sadia')).filter((a) => a.link === link.id);
   assert.deepEqual(
     mine.map((a) => [a.status, a.batch, a.src, a.photo]),
     [
@@ -1008,10 +1093,15 @@ test("recruitment: bulk decisions skip decided applicants; deleting a link keeps
     phone: '01811111111',
   });
   await act('sadia', { type: 'recruitImport', id: link.id, rows: [1, 2, 3, 4].map(row) });
-  const ids = (await st('sadia')).office
-    .recruit!.applicants.filter((a) => a.link === link.id)
-    .map((a) => a.id);
+  const ids = (await applicants(db(), 'sadia')).filter((a) => a.link === link.id).map((a) => a.id);
   await refused(403, act('tasnim', { type: 'recruitDecide', ids, to: 'accepted' }));
+  await refused(403, applicants(db(), 'tasnim'));
+  const pending = (await st('sadia')).office.recruit!;
+  assert.equal(
+    pending.pending,
+    (await applicants(db(), 'sadia')).filter((a) => a.status === 'pending').length,
+  );
+  assert.ok(pending.latest.length <= 3 && pending.latest.every((a) => a.status === 'pending'));
   await refused(400, act('sadia', { type: 'recruitDecide', ids: [], to: 'accepted' }));
   const note = (await act('sadia', {
     type: 'recruitDecide',
@@ -1035,7 +1125,9 @@ test("recruitment: bulk decisions skip decided applicants; deleting a link keeps
     false,
   );
   assert.deepEqual(
-    left.applicants.filter((a) => a.name.startsWith('Bulk')).map((a) => [a.status, a.link]),
+    (await applicants(db(), 'sadia'))
+      .filter((a) => a.name.startsWith('Bulk'))
+      .map((a) => [a.status, a.link]),
     [
       ['accepted', null],
       ['accepted', null],
@@ -1200,6 +1292,12 @@ test('export: capability-gated, audited, and safe to open in a spreadsheet', asy
   assert.equal(csv.includes('Site Admin'), false, 'the operator account is not a member');
   assert.ok(csv.includes(`"'=HYPERLINK(""http://x"",""click"")"`), 'formula cells are neutralised');
   assert.match((await logOf('tanvir'))[0]!.what, /exported member data/);
+  // Only the picked members, and the log says how many.
+  const some = await exportMembers('anika', ['jannat', 'tasnim']);
+  assert.equal(some.trim().split('\n').length, 3);
+  assert.match((await logOf('tanvir'))[0]!.what, /exported 2 members/);
+  await refused(400, exportMembers('anika', []));
+  await refused(400, exportMembers('anika', ['bad id;']));
 });
 test('the action endpoint refuses anything it does not know', async () => {
   for (const bad of [
@@ -1341,7 +1439,7 @@ test('the operator account is not a member: no ballot, no dues, no purchases', a
     act('admin', {
       type: 'pay',
       invoice: TERM,
-      via: 'bKash',
+      wallet: 'bkash',
       trx: 'ADMIN00001',
       sender: '01712345678',
     }),
@@ -1406,14 +1504,21 @@ test('community feed: create, list, filter, vote (+XP), edit/delete author-only'
   assert.equal(detail.score, 1);
   assert.equal(detail.my_vote, 1);
   assert.equal('comments' in detail, false);
-  // My posts; hot ranking pages by offset without repeats
+  // My posts; "best" (hot) pages by a rank:id keyset: every post exactly once, in rank order
   const mine = await listFeedPosts(db(), 'farhan', { mine: true, limit: 50 });
   assert.ok(mine.items.length >= 1 && mine.items.every((p) => p.user_id === 'farhan'));
   assert.equal((await listFeedPosts(db(), 'priya', { mine: true, q: 'Bitmask' })).items.length, 0);
-  const hot1 = await listFeedPosts(db(), 'priya', { sort: 'hot', limit: 2 });
-  assert.equal(hot1.nextCursor, '2');
-  const hot2 = await listFeedPosts(db(), 'priya', { sort: 'hot', limit: 2, cursor: '2' });
-  assert.ok(hot2.items.every((p) => !hot1.items.some((x) => x.id === p.id)));
+  const seen: number[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await listFeedPosts(db(), 'priya', { sort: 'hot', limit: 2, cursor });
+    assert.match(page.nextCursor ?? '0:0', /^-?[\d.e+-]+:\d+$/);
+    seen.push(...page.items.map((p) => p.id));
+    cursor = page.nextCursor;
+  } while (cursor);
+  const all = (await listFeedPosts(db(), 'priya', { sort: 'new', limit: 50 })).items;
+  assert.equal(new Set(seen).size, seen.length, 'no repeats');
+  assert.deepEqual([...seen].sort(), all.map((p) => p.id).sort(), 'no gaps');
   await refused(
     400,
     act('priya', { type: 'comment', targetType: 'feed', targetId: post.id, body: 'Not allowed' }),
@@ -1536,7 +1641,7 @@ test('community ideas: poster-only interested payload, expressInterest, decideIn
   const priyaState = await st('priya');
   assert.equal(earned(priyaState.s) - xApp0, XP.interestAccepted);
   assert.ok(
-    priyaState.inbox.some((n) => n.href === '/app/community?tab=ideas' && /accepted/.test(n.text)),
+    priyaState.inbox.some((n) => n.href === '/club/community/ideas' && /accepted/.test(n.text)),
   );
 });
 
@@ -1557,6 +1662,35 @@ test('members redesign: paginated listMembers, filters, and no alumni', async ()
   // Batch filter
   const batch16 = await listMembers(db(), 'tasnim', { batch: 16 });
   assert.ok(batch16.members.every((m) => m.batch === 16));
+
+  // Rank counts cover the other filters and ignore the rank filter itself
+  const sum = (c: Record<string, number>) => Object.values(c).reduce((a, n) => a + n, 0);
+  assert.equal(sum(p0.rankCounts), p0.total);
+  const [title, n] = Object.entries(p0.rankCounts)[0]!;
+  const tier = await listMembers(db(), 'tasnim', { rating: title, pageSize: 48 });
+  assert.equal(tier.total, n);
+  assert.deepEqual(tier.rankCounts, p0.rankCounts);
+
+  // Sort
+  const byStreak = (await listMembers(db(), 'tasnim', { sort: 'streak', pageSize: 48 })).members;
+  assert.ok(
+    byStreak.every((m, i) => i === 0 || byStreak[i - 1]!.current_streak >= m.current_streak),
+  );
+  const bySolved = (await listMembers(db(), 'tasnim', { sort: 'solved', pageSize: 48 })).members;
+  assert.ok(
+    bySolved.every((m, i) => i === 0 || bySolved[i - 1]!.problems_solved >= m.problems_solved),
+  );
+
+  // Search matches skills; active today counts current members with a session seen since midnight
+  const withSkill = p0.members.find((m) => m.skills.length)!;
+  const bySkill = await listMembers(db(), 'tasnim', { q: withSkill.skills[0], pageSize: 48 });
+  assert.ok(bySkill.members.some((m) => m.id === withSkill.id));
+  await db().query(`delete from sessions`);
+  assert.equal((await listMembers(db(), 'tasnim')).activeToday, 0);
+  await db().query(
+    `insert into sessions (token_hash, user_id, expires_at) values ('t-active', 'tasnim', now() + interval '1 day')`,
+  );
+  assert.equal((await listMembers(db(), 'tasnim')).activeToday, 1);
 });
 
 test('members redesign: getMemberProfile privacy, updateProfile, alumni jobs, and admin actions', async () => {
@@ -1755,7 +1889,7 @@ test('milestones: backfill, CF sync crossover detection, freshness window, perma
     XP.kudosReceived,
     'owner earns +2 XP on first kudos',
   );
-  assert.equal(earned(giverAfter.s) - giverXpBefore, 0, 'giver earns 0 XP');
+  assert.equal(earned(giverAfter.s) - giverXpBefore, XP.kudos, 'giving kudos earns XP too');
 
   const ownerNotifs = ownerAfter.inbox.filter((n) => n.id === `n:mk:${tasnimPromo!.id}:nadia`);
   assert.equal(ownerNotifs.length, 1, 'exactly one notification per unique giver');
@@ -2039,9 +2173,9 @@ test('ops: the committee creates, edits, assigns and deletes tasks, documents an
   await refused(400, act('nadia', { type: 'saveTask', ...t, col: 'Lost' }));
   await refused(400, act('nadia', { type: 'saveTask', ...t, due: 'soon' }));
   await refused(403, act('nadia', { type: 'saveTask', ...t, who: 'nobody_here' }));
-  await act('nadia', { type: 'saveTask', ...t, col: 'Done', who: null });
+  await act('nadia', { type: 'saveTask', ...t, col: 'Done', who: null, notes: 'Room 304' });
   t = (await ops()).tasks.find((x) => x.id === t.id)!;
-  assert.deepEqual([t.who, t.col], [null, 'Done']);
+  assert.deepEqual([t.who, t.col, t.notes], [null, 'Done', 'Room 304']);
   await refused(403, act('nadia', { type: 'deleteTask', id: t.id })); // not hers, and she is not an admin
   await act('sadia', { type: 'deleteTask', id: t.id });
   assert.equal((await st('tasnim')).office.ops, undefined, "the workspace is the committee's");
@@ -2057,9 +2191,21 @@ test('ops: the committee creates, edits, assigns and deletes tasks, documents an
     title: 'Constitution',
     about: '2024 revision',
     url: 'https://drive.example/constitution',
+    folder: 'Minutes',
   });
-  const doc = (await ops()).docs.find((y) => y.title === 'Constitution')!;
-  assert.deepEqual([doc.about, doc.byId, doc.at.length], ['2024 revision', 'sadia', 10]);
+  await refused(
+    400,
+    act('sadia', { type: 'saveDoc', title: 'Odd', url: 'https://x.test/b', folder: 'Junk' }),
+  );
+  let doc = (await ops()).docs.find((y) => y.title === 'Constitution')!;
+  assert.deepEqual(
+    [doc.about, doc.byId, doc.at.length, doc.folder, doc.pinned],
+    ['2024 revision', 'sadia', 10, 'Minutes', false],
+  );
+  await refused(403, act('tasnim', { type: 'pinDoc', id: doc.id, pinned: true }));
+  await act('nadia', { type: 'pinDoc', id: doc.id, pinned: true });
+  doc = (await ops()).docs.find((y) => y.id === doc.id)!;
+  assert.equal(doc.pinned, true);
   await refused(403, act('nadia', { type: 'deleteDoc', id: doc.id })); // not hers, and she is not an admin
   await act('sadia', { type: 'deleteDoc', id: doc.id });
   assert.ok(!(await ops()).docs.some((y) => y.id === doc.id));
@@ -2075,7 +2221,9 @@ test('ops: the committee creates, edits, assigns and deletes tasks, documents an
   );
   await act('sadia', { type: 'saveItem', name: 'Spare router' });
   const it = (await ops()).inventory.find((y) => y.name === 'Spare router')!;
+  assert.equal(it.days, null, 'in the club room');
   await act('nadia', { type: 'holdItem', id: it.id, to: 'nadia' });
+  assert.equal((await ops()).inventory.find((y) => y.id === it.id)!.days, 0);
   await refused(409, act('sadia', { type: 'holdItem', id: it.id, to: 'sadia' })); // already out
   await refused(403, act('nadia', { type: 'holdItem', id: it.id, to: 'tasnim' })); // only an admin hands it on
   await act('nadia', { type: 'holdItem', id: it.id, to: null });
@@ -2208,7 +2356,7 @@ test('events: organisers run them; members register, apply, rate and download ce
   assert.equal((await ev(id, 'shuvo')).mine[0]!.reason, 'Seats are full');
   assert.ok(
     (await st('shuvo')).inbox.some(
-      (n) => n.href === `/app/events/${id}` && /was declined: Seats are full$/.test(n.text),
+      (n) => n.href === `/club/events/${id}` && /was declined: Seats are full$/.test(n.text),
     ),
     'the member is notified why',
   );
@@ -2380,6 +2528,44 @@ test('sheets: only the CP Head or President curates; links become problems', asy
       (await st('tasnim')).sheets.some((x) => x.id === sh.id),
       false,
     );
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('sheet suggestions: any member sends one, only a curator publishes or declines it', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new Error('offline');
+  }) as typeof fetch;
+  try {
+    const links = 'https://codeforces.com/contest/455/problem/A';
+    await refused(400, act('tasnim', { type: 'sheetSuggest', title: 'Mine', links: 'none' }));
+    await act('tasnim', { type: 'sheetSuggest', title: 'Tasnim picks', why: 'warm-up', links });
+    const g = (await st('tasnim')).sheetSuggestions.find((x) => x.title === 'Tasnim picks')!;
+    assert.equal(g.status, 'pending');
+    assert.equal(g.mine, true);
+    // The Treasurer does not see it; the CP Head does, with a to-review notice.
+    assert.equal(
+      (await st('anika')).sheetSuggestions.some((x) => x.id === g.id),
+      false,
+    );
+    const head = await st('nadia');
+    assert.ok(head.sheetSuggestions.some((x) => x.id === g.id && !x.mine));
+    assert.ok(head.inbox.some((n) => n.id.startsWith('n:sugg:')));
+    await refused(403, act('tasnim', { type: 'sheetReview', id: g.id, decision: 'publish' }));
+    await act('nadia', { type: 'sheetReview', id: g.id, decision: 'publish' });
+    await refused(404, act('nadia', { type: 'sheetReview', id: g.id, decision: 'decline' }));
+    const after = await st('tasnim');
+    const sh = after.sheets.find((x) => x.title === 'Tasnim picks')!;
+    assert.deepEqual(
+      sh.problems.map((p) => p.id),
+      ['455A'],
+    );
+    assert.equal(sh.note, 'warm-up');
+    assert.equal(after.sheetSuggestions.find((x) => x.id === g.id)!.status, 'published');
+    assert.ok(after.inbox.some((n) => n.id === `n:sugg-done:${g.id}`));
+    await act('nadia', { type: 'sheetDelete', id: sh.id });
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -2684,9 +2870,7 @@ test('mail: acceptances and event approvals are emailed with the saved designs; 
         },
       ],
     });
-    const app = (await st('sadia')).office.recruit!.applicants.find(
-      (a) => a.name === 'Mail Person',
-    )!;
+    const app = (await applicants(db(), 'sadia')).find((a) => a.name === 'Mail Person')!;
     const note = (await act('sadia', {
       type: 'decide',
       kind: 'application',
@@ -2827,6 +3011,23 @@ test('audit log: sections, search, paging, and it cannot be edited or deleted', 
   assert.ok(rec.rows.length >= 1 && rec.rows.every((r) => r.area === 'Recruitment'));
   const next = await auditQuery(db(), 'tanvir', { before: all.rows[0]!.id });
   assert.equal(next.rows[0]!.id, all.rows[1]!.id);
+  // by post: every account holding it, matched on email (names repeat)
+  const byOne = await auditQuery(db(), 'tanvir', { who: ['sadia'] });
+  assert.ok(byOne.rows.length && byOne.rows.every((r) => r.who === 'Sadia Islam'));
+  const bySome = await auditQuery(db(), 'tanvir', { who: ['sadia', 'tanvir'] });
+  assert.ok(bySome.rows.length >= byOne.rows.length);
+  assert.ok(bySome.rows.every((r) => r.who === 'Sadia Islam' || r.who === 'Tanvir Ahmed'));
+  assert.ok(bySome.actors.some((x) => x.id === 'sadia' && x.role === 'secretary'));
+  // Each entry keeps the account's email; the President and Super Admin see it and can search it.
+  const raw = (
+    await db().query(`select email from audit where who = 'Sadia Islam' order by id desc limit 1`)
+  ).rows[0];
+  assert.match(raw.email, /@/);
+  assert.equal(bySome.rows[0]!.email, raw.email);
+  const sa = await auditQuery(db(), 'admin', { who: ['sadia'] });
+  assert.ok(sa.rows.length && sa.rows.every((r) => r.email === raw.email));
+  const byEmail = await auditQuery(db(), 'tanvir', { q: raw.email });
+  assert.ok(byEmail.rows.length && byEmail.rows.every((r) => r.email === raw.email));
   // sign-in events land under security, in plain words
   const sec = await auditQuery(db(), 'tanvir', { area: 'Security & settings' });
   assert.ok(sec.rows.every((r) => !/\(users /.test(r.what)));
@@ -2865,7 +3066,7 @@ test('dues: 3-month periods; the President or Secretary sets the amounts; alumni
 
   const alum = (await st('nabila')).s;
   assert.equal(alum.dues.length, 0, 'alumni owe no member or post dues');
-  const gift = { type: 'contribute', via: 'Nagad', sender: '01812345678' };
+  const gift = { type: 'contribute', wallet: 'nagad', sender: '01812345678' };
   await refused(403, act('nabila', { ...gift, type: 'pay', invoice: TERM, trx: 'GF00000001' }));
   await refused(403, act('nadia', { ...gift, amount: 100, trx: 'GF00000002' }));
   await refused(400, act('nabila', { ...gift, amount: 0, trx: 'GF00000003' }));
@@ -2893,4 +3094,393 @@ test('platform streak: consecutive daily check-ins, reset after a missed day', a
   assert.equal((await st('imran')).s.run, 0);
   await act('imran', { type: 'checkin' });
   assert.equal((await st('imran')).s.run, 1);
+});
+
+test('ICPC invites: declined and withdrawn ones stay in both members’ history', async () => {
+  await act('farhan', { type: 'teamInvite', user: 'sabbir' });
+  await act('farhan', { type: 'teamInvite', user: 'tasnim' });
+  assert.deepEqual((await getTeam(db(), 'farhan', {})).sentRows.map((r) => r.id).sort(), [
+    'sabbir',
+    'tasnim',
+  ]);
+  await refused(403, act('sabbir', { type: 'teamDecline', from: 'tasnim' })); // no such invitation
+  await act('sabbir', { type: 'teamDecline', from: 'farhan' });
+  await refused(403, act('sabbir', { type: 'teamJoin', from: 'farhan' })); // declined is closed
+  await act('farhan', { type: 'teamUninvite', user: 'tasnim' });
+  assert.equal((await getTeam(db(), 'tasnim', {})).invites.length, 0);
+  const log = (await getTeam(db(), 'farhan', {})).inviteLog;
+  assert.deepEqual(
+    log.map((x) => [x.status, x.outgoing]),
+    [
+      ['withdrawn', true],
+      ['declined', true],
+    ],
+  );
+  const theirs = (await getTeam(db(), 'sabbir', {})).inviteLog[0]!;
+  assert.deepEqual([theirs.status, theirs.outgoing, !!theirs.decidedAt], ['declined', false, true]);
+});
+
+test('finance: officers keep the payment methods; the dues sheet says who owes and since when', async () => {
+  const methods = (await st('anika')).s.kv;
+  const keep = walletsOf(methods);
+  const rocket = { provider: 'Rocket', number: '01911111111', account: 'Treasurer', active: true };
+  await refused(403, act('tasnim', { type: 'setWallets', wallets: [rocket] }));
+  await refused(400, act('anika', { type: 'setWallets', wallets: [{ ...rocket, number: '1' }] }));
+  await act('anika', { type: 'setWallets', wallets: [...keep, { ...rocket, id: 'rocket' }] });
+  assert.ok(walletsOf((await st('tasnim')).s.kv).some((w) => w.id === 'rocket'));
+  await act('anika', {
+    type: 'setWallets',
+    wallets: [...keep, { ...rocket, id: 'rocket', active: false }],
+  });
+  await refused(
+    400,
+    act('shuvo', {
+      type: 'pay',
+      invoice: TERM,
+      wallet: 'rocket',
+      trx: 'RK12345678',
+      sender: '01712345678',
+    }),
+  );
+  await act('anika', { type: 'setWallets', wallets: keep });
+
+  const sheet = await duesMembers(db(), 'anika');
+  assert.ok(sheet.length > 0);
+  for (const m of sheet) {
+    assert.equal(m.paid + m.waiting + m.unpaid, m.bills.length);
+    assert.ok(m.overdue <= m.unpaid);
+    assert.equal(m.since === null, m.overdue === 0);
+  }
+  assert.equal((await st('tasnim')).office.dues, undefined);
+  await refused(403, duesMembers(db(), 'tasnim'));
+  // The state carries only the totals of that list.
+  const d = (await st('anika')).office.dues!;
+  assert.equal(d.overdue, sheet.filter((m) => m.overdue > 0).length);
+  assert.equal(
+    d.owed,
+    sheet.reduce((a, m) => a + m.owed, 0),
+  );
+});
+
+test('add member: President or Super Admin, one account per email, role set before the first sign-in', async () => {
+  const add = (who: string, extra: Record<string, unknown> = {}) =>
+    act(who, {
+      type: 'addMember',
+      name: 'Nabil Karim',
+      email: 'Nabil.Karim@Example.com',
+      batch: 26,
+      dept: 'CSE',
+      ...extra,
+    }) as Promise<string>;
+  await refused(403, add('tasnim'));
+  await refused(403, add('sadia')); // Secretary: approves applications, does not assign roles
+  await refused(403, add('tanvir', { role: 'cp_head' })); // a raw role is the Super Admin's
+  await refused(400, add('tanvir', { email: 'not-an-email' }));
+  await refused(400, add('tanvir', { batch: 0 }));
+  await refused(409, add('tanvir', { email: 'TASNIM@fecpc.example' })); // emails are unique, any case
+  const note = await add('admin', { role: 'treasurer', post: 'joint_treasurer' });
+  await refused(409, add('tanvir')); // the same person twice
+  const token = /invite=([\w-]+)/.exec(note)![1]!;
+  const row = (
+    await db().query(
+      `select id, role, post, status from users where email = 'nabil.karim@example.com'`,
+    )
+  ).rows[0];
+  assert.deepEqual([row.role, row.post, row.status], ['treasurer', 'joint_treasurer', 'invited']);
+  // Setting the password signs them in, already with the role.
+  const session = await acceptInvite(token, 'nabil-password-1');
+  assert.equal(await sessionUser(session.token), row.id);
+  assert.equal(session.user.role, 'treasurer');
+  assert.equal((await st(row.id)).s.role, 'treasurer');
+  await refused(410, acceptInvite(token, 'nabil-password-2'));
+});
+
+test('XP: the Super Admin sets amounts; totals follow and every change lands in the member’s history', async () => {
+  const before = await st('priya');
+  const rates = xpRates(before.s.kv);
+  await refused(403, act('tanvir', { type: 'setXpRates', rates: { checkin: 50 } }));
+  await refused(400, act('admin', { type: 'setXpRates', rates: { checkin: -1 } }));
+  await refused(400, act('admin', { type: 'setXpRates', rates: { nope: 1 } }));
+  await act('admin', { type: 'setXpRates', rates: { ...rates, read: rates.read + 7 } });
+  const after = await st('priya');
+  const reads = earnCounts(after.s).read ?? 0;
+  assert.equal(xpRates(after.s.kv).read, rates.read + 7);
+  assert.equal(earned(after.s, xpRates(after.s.kv)) - earned(before.s, rates), reads * 7);
+  const hist = await xpHistory(db(), 'priya', {});
+  if (reads) {
+    const line = hist.items.find((x) => x.kind === 'read')!;
+    assert.deepEqual([line.delta, line.note], [reads * 7, 'rate']);
+  }
+  // A check-in is a dated line of its own, and the history adds up to the breakdown.
+  await act('priya', { type: 'checkin' });
+  await st('priya');
+  const h2 = await xpHistory(db(), 'priya', {});
+  const sum = (await db().query(`select sum(delta)::int n from xp_history where user_id = 'priya'`))
+    .rows[0].n;
+  assert.equal(
+    sum,
+    h2.breakdown.reduce((a, b) => a + b.points, 0),
+  );
+  await act('admin', { type: 'setXpRates', rates }); // put the amounts back for the other tests
+});
+
+test('best order: a new post sits between a fresh hit and old quiet posts; one author never twice in a row', async () => {
+  const at = (h: number) => new Date(Date.now() - h * 3600e3).toISOString();
+  const ids = (
+    await db().query(
+      `insert into feed_posts (user_id, title, body_md, category, score, created_at) values
+         ('priya', 'Rank old quiet', 'x', 'topic', 0, $1),
+         ('zahid', 'Rank fresh hit', 'x', 'topic', 40, $2),
+         ('mim', 'Rank brand new', 'x', 'topic', 0, $3)
+       returning id`,
+      [at(24 * 10), at(6), at(0)],
+    )
+  ).rows.map((r) => r.id as number);
+  const order = (
+    await listFeedPosts(db(), 'tasnim', { sort: 'hot', q: 'Rank ', limit: 10 })
+  ).items.map((p) => p.id);
+  assert.deepEqual(order, [ids[1], ids[2], ids[0]]);
+  assert.deepEqual(
+    spreadAuthors(['a', 'a', 'b', 'a', 'c'], (x) => x),
+    ['a', 'b', 'a', 'c', 'a'],
+  );
+});
+
+test('expense history: approved expenses total per week, month and year, split by category', async () => {
+  // Dated in 2001 so the club's real expenses never land in the same periods.
+  await db().query(
+    `insert into expenses (by, what, amount, event, status, category, created_at) values
+       ('nadia', 'Pens', 100, '', 'approved', 'Printing', '2001-03-05 12:00+06'),
+       ('nadia', 'Tea', 40, '', 'approved', 'Food', '2001-03-20 12:00+06'),
+       ('nadia', 'Prize', 500, '', 'approved', 'Prizes', '2001-07-01 12:00+06'),
+       ('nadia', 'Refused', 999, '', 'rejected', 'Food', '2001-03-06 12:00+06')`,
+  );
+  type P = { start: string; count: number; total: number; cats: Record<string, number> };
+  const q = async (by: string) =>
+    ((await membersQuery(db(), 'tasnim', { action: 'expenseHistory', by })) as P[]).filter((p) =>
+      p.start.startsWith('2001'),
+    );
+  const months = await q('month');
+  assert.deepEqual(
+    months.map((p) => [p.start, p.count, p.total, p.cats]),
+    [
+      ['2001-07-01', 1, 500, { Prizes: 500 }],
+      ['2001-03-01', 2, 140, { Printing: 100, Food: 40 }],
+    ],
+  );
+  assert.deepEqual(
+    (await q('year')).map((p) => [p.start, p.total]),
+    [['2001-01-01', 640]],
+  );
+  assert.equal((await q('week')).length, 3);
+  await refused(400, membersQuery(db(), 'tasnim', { action: 'expenseHistory', by: 'day' }));
+  await db().query(`delete from expenses where created_at < '2002-01-01'`);
+});
+
+test('annual report: committee only, every figure from the tables', async () => {
+  const q = (id: string, b: Record<string, unknown> = {}) =>
+    membersQuery(db(), id, { action: 'annualReport', ...b }) as Promise<AnnualReport>;
+  await refused(403, q('tasnim')); // a plain member
+  const r = await q('nadia');
+  await refused(400, q('nadia', { year: r.year + 1 }));
+  const one = async (sql: string) => Number((await db().query(sql)).rows[0].n);
+  const thisYear = (c: string) => `extract(year from ${c} at time zone 'Asia/Dhaka') = ${r.year}`;
+  assert.equal(r.years[0], r.year);
+  assert.equal(r.trend.months.length, new Date().getMonth() + 1);
+  assert.equal(
+    r.money.inflow,
+    await one(
+      `select coalesce(sum(amount), 0) n from payments where status = 'verified' and ${thisYear('created_at')}`,
+    ),
+  );
+  assert.equal(
+    r.alumni.total,
+    await one(`select count(*) n from users where not system and role = 'alumni'`),
+  );
+  assert.equal(
+    r.contests.solved,
+    await one(
+      `select count(*) n from cf_solves s join users u on u.id = s.user_id where not u.system and ${thisYear('s.at')}`,
+    ),
+  );
+  assert.equal(
+    r.contests.solved,
+    r.trend.solves.reduce((a, b) => a + b, 0),
+  );
+  // An approved expense this year shows in the total, its month and its category.
+  await db().query(
+    `insert into expenses (by, what, amount, event, status, category) values ('nadia', 'Report check', 777, '', 'approved', 'ReportCheck')`,
+  );
+  const after = await q('nadia');
+  assert.equal(after.money.outflow, r.money.outflow + 777);
+  assert.deepEqual(
+    after.money.byCategory.find((c) => c.category === 'ReportCheck'),
+    { category: 'ReportCheck', total: 777 },
+  );
+  await db().query(`delete from expenses where category = 'ReportCheck'`);
+});
+
+test('treasurer messages: a member writes, the treasurer sees it waiting and replies, each side reads the other', async () => {
+  type M = { mine: boolean; body: string; read: boolean };
+  type T = { id: string; unread: number; fromMember: boolean; last: string };
+  const q = (id: string, b: Record<string, unknown>) => membersQuery(db(), id, b);
+  await refused(400, q('priya', { action: 'financeMessage', body: '   ' }));
+  const sent = (await q('priya', {
+    action: 'financeMessage',
+    body: 'Did my Nagad payment arrive?',
+  })) as M[];
+  assert.deepEqual(sent.at(-1), {
+    ...sent.at(-1)!,
+    mine: true,
+    body: 'Did my Nagad payment arrive?',
+  });
+  // Another member can neither read nor answer the thread; the President reads it but does not reply.
+  await refused(403, q('tasnim', { action: 'financeThread', member: 'priya' }));
+  await refused(403, q('tasnim', { action: 'financeMessage', member: 'priya', body: 'hi' }));
+  await refused(403, q('tanvir', { action: 'financeMessage', member: 'priya', body: 'hi' }));
+  const threads = (await q('anika', { action: 'financeThreads' })) as T[];
+  assert.deepEqual(
+    threads.find((t) => t.id === 'priya'),
+    { ...threads.find((t) => t.id === 'priya')!, unread: 1, fromMember: true },
+  );
+  assert.ok((await st('anika')).inbox.some((n) => n.id.startsWith('n:fmsgw:')));
+  await q('anika', { action: 'financeThread', member: 'priya' }); // opening it reads it
+  assert.ok(!(await st('anika')).inbox.some((n) => n.id.startsWith('n:fmsgw:')));
+  await q('anika', {
+    action: 'financeMessage',
+    member: 'priya',
+    body: 'Yes, verified this morning.',
+  });
+  assert.ok((await st('priya')).inbox.some((n) => n.id.startsWith('n:fmsg:')));
+  const read = (await q('priya', { action: 'financeThread' })) as M[];
+  assert.deepEqual(
+    read.slice(-2).map((m) => [m.mine, m.body]),
+    [
+      [true, 'Did my Nagad payment arrive?'],
+      [false, 'Yes, verified this morning.'],
+    ],
+  );
+  assert.ok(!(await st('priya')).inbox.some((n) => n.id.startsWith('n:fmsg:')));
+  await db().query(`delete from finance_messages where member = 'priya'`);
+});
+
+test('treasury: back to waiting, a large expense rejected at once, cash, reminders', async () => {
+  // The member's oldest bill with no live payment on it.
+  const openBill = async (u: string) => {
+    const x = (await st(u)).s;
+    return x.dues
+      .filter((d) => !x.pay[d.id] || x.pay[d.id]!.status === 'rejected')
+      .sort((a, b) => a.due.localeCompare(b.due))[0]!;
+  };
+  const bill = await openBill('priya');
+  await act('priya', {
+    type: 'pay',
+    invoice: bill.id,
+    wallet: 'bkash',
+    trx: 'BKUNDO0001',
+    sender: '01712345678',
+  });
+  const pay = (await st('anika')).office.queue!.find((q) => q.trx === 'BKUNDO0001')!;
+  assert.equal(pay.user, 'priya');
+  await act('anika', { type: 'decide', kind: 'payment', id: pay.id, to: 'verified' });
+  await refused(403, act('tanvir', { type: 'decide', kind: 'payment', id: pay.id, to: 'pending' }));
+  await act('anika', { type: 'decide', kind: 'payment', id: pay.id, to: 'pending' });
+  assert.equal((await st('priya')).s.pay[bill.id]!.status, 'pending', 'back to waiting');
+  await refused(409, act('anika', { type: 'decide', kind: 'payment', id: pay.id, to: 'pending' }));
+
+  // A large expense can be turned down at the first step; nobody is made to pass it up first.
+  await act('nadia', { type: 'expense', what: 'Projector for the lab', amount: 9000, event: '' });
+  const big = (await st('anika')).office.expenses!.find((e) => e.what === 'Projector for the lab')!;
+  await act('anika', { type: 'decide', kind: 'expense', id: big.id, to: 'rejected' });
+
+  // Cash: the oldest open bill, verified on the spot by someone else.
+  const who = (await duesMembers(db(), 'anika')).find(
+    (m) => m.unpaid > 0 && !['anika', 'priya'].includes(m.id),
+  )!.id;
+  const cashBill = await openBill(who);
+  await refused(403, act('tanvir', { type: 'cashPayment', member: who })); // the President only views
+  await refused(403, act('anika', { type: 'cashPayment', member: 'anika' }));
+  await act('anika', { type: 'cashPayment', member: who });
+  assert.equal((await st(who)).s.pay[cashBill.id]!.status, 'verified');
+  const cash = (await st('anika')).office.queue!.find((q) => q.via === 'Cash' && q.user === who)!;
+  await refused(409, act('anika', { type: 'decide', kind: 'payment', id: cash.id, to: 'pending' }));
+
+  // Reminders land in each member's thread with the treasurer.
+  await refused(
+    403,
+    act('tanvir', { type: 'remindDues', items: [{ member: 'priya', body: 'Pay' }] }),
+  );
+  await refused(400, act('anika', { type: 'remindDues', items: [] }));
+  await act('anika', {
+    type: 'remindDues',
+    items: [{ member: 'priya', body: 'Your dues are open.\n\nYou owe ৳300.' }],
+  });
+  assert.ok((await st('priya')).inbox.some((n) => n.id.startsWith('n:fmsg:')));
+  await db().query(`delete from finance_messages where member = 'priya'`);
+});
+
+test('alumni desk: edit, close and reopen a job; edit the alumni profile; away until a date', async () => {
+  await act('shahriar', {
+    type: 'createAlumniJob',
+    company: 'DeskCo',
+    role: 'SRE',
+    url: 'https://deskco.example/jobs',
+  });
+  const mine = async () =>
+    (await getMemberProfile(db(), 'shahriar', { userId: 'shahriar' })).jobs_posted!.find(
+      (j) => j.company === 'DeskCo' || j.company === 'DeskCo Ltd',
+    )!;
+  const job = await mine();
+  await refused(
+    403,
+    act('tasnim', {
+      type: 'updateAlumniJob',
+      jobId: job.id,
+      company: 'X',
+      role: 'Y',
+      url: 'https://x.example',
+    }),
+  );
+  await act('shahriar', {
+    type: 'updateAlumniJob',
+    jobId: job.id,
+    company: 'DeskCo Ltd',
+    role: 'SRE II',
+    url: 'https://deskco.example/jobs',
+    vacancies: 3,
+  });
+  assert.equal((await mine()).role, 'SRE II');
+  const onBoard = async () =>
+    (await listAlumniJobs(db(), 'tasnim', { q: 'DeskCo' })).jobs.some((j) => j.id === job.id);
+  await act('shahriar', { type: 'closeAlumniJob', jobId: job.id, open: false });
+  assert.equal((await mine()).closed, true);
+  assert.equal(await onBoard(), false, 'a closed job leaves the board');
+  await act('shahriar', { type: 'closeAlumniJob', jobId: job.id, open: true });
+  assert.equal(await onBoard(), true);
+  await does('shahriar', { type: 'deleteAlumniJob', jobId: job.id });
+
+  await refused(403, act('tasnim', { type: 'saveAlumniProfile', bio: 'hi' }));
+  await refused(400, act('shahriar', { type: 'saveAlumniProfile', github_url: 'not a url' }));
+  await act('shahriar', {
+    type: 'saveAlumniProfile',
+    title: 'Staff Engineer',
+    location: 'Berlin',
+    skills: ['DP', 'Graphs'],
+    experience: [{ role: 'Staff Engineer · Acme', period: '2024 — now', summary: '' }],
+  });
+  const p = await getMemberProfile(db(), 'tasnim', { userId: 'shahriar' });
+  assert.equal(p.location, 'Berlin');
+  assert.deepEqual(p.skills, ['DP', 'Graphs']);
+  assert.equal(p.experience[0]!.role, 'Staff Engineer · Acme');
+
+  const later = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10);
+  await act('shahriar', { type: 'saveAlumniProfile', awayUntil: later });
+  const away = await getMemberProfile(db(), 'tasnim', { userId: 'shahriar' });
+  assert.equal(away.available_for_questions, false, 'away means no questions');
+  assert.equal(away.away_until, later);
+  await act('shahriar', { type: 'saveAlumniProfile', available: true, awayUntil: null });
+  assert.equal(
+    (await getMemberProfile(db(), 'tasnim', { userId: 'shahriar' })).available_for_questions,
+    true,
+  );
 });

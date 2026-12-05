@@ -83,13 +83,8 @@ export const applications = [
   { id: 'ap2', name: 'Lamia Haque', dept: 'EEE', batch: 26, quiz: 74, src: 'Friend' },
   { id: 'ap3', name: 'Sakib Al Noman', dept: 'CSE', batch: 26, quiz: 91, src: 'Facebook' },
 ];
-export const reports = {
-  growth: [88, 94, 101, 109, 118, 126, 131, 144],
-  retention: [71, 74, 70, 78, 81, 79, 84, 86],
-  solves: [410, 520, 480, 690, 760, 720, 910, 1040],
-};
 
-// Placeholder courses and quiz questions for a fresh database (/app/courses, /app/quiz).
+// Placeholder courses and quiz questions for a fresh database (/train/learn/courses, /train/learn/quiz).
 export const courses = [
   {
     title: 'Competitive Programming Core: Algorithms & Data Structures',

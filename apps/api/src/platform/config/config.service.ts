@@ -52,6 +52,11 @@ export const EnvSchema = z.object({
   API_PROXY_SECRET: z.string().min(32).optional(),
   /** Bearer token for GET /v1/cron (weekly sheet, mail runs). Vercel Cron sends it; a mail run starts the next. */
   CRON_SECRET: z.string().min(16).optional(),
+  /**
+   * The first sign-in on an empty database: each migration creates this operator account (Super Admin) while no
+   * Super Admin exists. Its owner signs in with Google or GitHub using this address, then appoints the President.
+   */
+  SUPER_ADMIN_EMAIL: z.string().trim().toLowerCase().email().optional().or(z.literal('')),
   /** Optional Cloudflare Turnstile secret; when set, the join form must pass the human check. */
   TURNSTILE_SECRET_KEY: z.string().optional(),
 });
@@ -60,6 +65,9 @@ export type EnvConfig = z.infer<typeof EnvSchema>;
 
 /** Settings that would leave a production site broken or open; empty when it may start. */
 export function productionProblems(env: EnvConfig, onVercel = !!process.env.VERCEL): string[] {
+  // Left at its default on Vercel, the session cookie would lose Secure and none of the checks below would run.
+  if (onVercel && env.APP_ENV === 'local')
+    return ['APP_ENV must be production (or staging for previews) on Vercel.'];
   if (env.APP_ENV !== 'production') return [];
   const out: string[] = [];
   const https = (u: string) => /^https:\/\/[^/\s]+$/.test(u.replace(/\/$/, ''));

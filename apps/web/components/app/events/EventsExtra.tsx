@@ -1,8 +1,10 @@
 'use client';
+import './events.styles.css';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { ClubEvent } from '@fecpc/contracts';
 import { clubNow, isOver } from '@/lib/events';
+import { useStore } from '@/components/app/Store';
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -12,6 +14,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
  * Days with events are buttons; events link to their page. A day is past by the club's calendar, never by status.
  */
 export function EventsCalendar({ events }: { events: ClubEvent[] }) {
+  const { s } = useStore();
   const todayIso = clubNow().slice(0, 10);
   const [ty, tm] = todayIso.split('-').map(Number) as [number, number];
   const [cursor, setCursor] = useState({ y: ty, m: tm - 1 }); // m: 0-11
@@ -59,9 +62,14 @@ export function EventsCalendar({ events }: { events: ClubEvent[] }) {
             ›
           </button>
         </div>
-        <div className="cal2" role="grid" aria-label={name}>
+        <div
+          className="cal2 [display:grid] gap-[4px] my-3 mx-0 grid-cols-[repeat(7,_minmax(0,_1fr))]"
+          // A group of day buttons, each labelled with its date and events: an ARIA grid would need row elements.
+          role="group"
+          aria-label={name}
+        >
           {DOW.map((d) => (
-            <span key={d} className="cal2-dow" role="columnheader">
+            <span key={d} className="cal2-dow" aria-hidden>
               {d}
             </span>
           ))}
@@ -81,7 +89,6 @@ export function EventsCalendar({ events }: { events: ClubEvent[] }) {
               <button
                 key={d}
                 type="button"
-                role="gridcell"
                 className={cls}
                 aria-pressed={d === day}
                 aria-label={`${i + 1} ${name}: ${es.map((e) => e.title).join(', ')}`}
@@ -92,7 +99,7 @@ export function EventsCalendar({ events }: { events: ClubEvent[] }) {
                 <i>{es.length > 1 ? es.length : ''}</i>
               </button>
             ) : (
-              <span key={d} role="gridcell" className={cls}>
+              <span key={d} className={cls}>
                 {i + 1}
               </span>
             );
@@ -100,8 +107,7 @@ export function EventsCalendar({ events }: { events: ClubEvent[] }) {
         </div>
         <button
           type="button"
-          className="btn xs line"
-          style={{ alignSelf: 'flex-start' }}
+          className="btn xs line self-start"
           onClick={() => {
             setCursor({ y: ty, m: tm - 1 });
             setDay(null);
@@ -129,10 +135,8 @@ export function EventsCalendar({ events }: { events: ClubEvent[] }) {
         </div>
         <div className="list">
           {shown.map((e) => (
-            <Link key={e.id} href={`/app/events/${e.id}`} className="cal2-item">
-              <span className="mono acc" style={{ width: 28 }}>
-                {e.startsAt.slice(8, 10)}
-              </span>
+            <Link key={e.id} href={`/club/events/${e.id}`} className="cal2-item">
+              <span className="mono acc w-[28px]">{e.startsAt.slice(8, 10)}</span>
               <span className="grow">
                 <strong>{e.title}</strong>
                 <br />
@@ -141,7 +145,9 @@ export function EventsCalendar({ events }: { events: ClubEvent[] }) {
                   {e.status === 'cancelled' ? ' · cancelled' : isOver(e) ? ' · past' : ''}
                 </span>
               </span>
-              {e.mine.some((x) => x.roleId === null && x.status === 'approved') && (
+              {(isOver(e)
+                ? s.present.includes(e.id)
+                : e.mine.some((x) => x.roleId === null && x.status === 'approved')) && (
                 <span className="pill ok">{isOver(e) ? 'went' : 'going'}</span>
               )}
             </Link>

@@ -96,14 +96,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ handle: 
       contests,
     });
   } catch (e) {
+    const missing = e instanceof Error && /not found/i.test(e.message);
     return Response.json(
       {
-        error:
-          e instanceof Error && /not found/i.test(e.message)
-            ? 'No Codeforces user has that handle.'
-            : 'Codeforces is not answering right now. Try again in a minute.',
+        error: missing
+          ? 'No Codeforces user has that handle.'
+          : 'Codeforces is not answering right now. Try again in a minute.',
       },
-      { status: 502 },
+      { status: missing ? 404 : 502 },
     );
   }
 }

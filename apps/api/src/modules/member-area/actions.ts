@@ -1,11 +1,26 @@
 // Every change a member or officer can make. One entry point, one transaction, one row lock on the acting user.
 // This is the only place that decides what a role may DO; the interface merely hides what would be refused here.
-import { APPROVAL_THRESHOLD, announcements, CONTRIBUTION, sheet } from '@fecpc/content/member-area';
-import { cols, volunteerShifts, wiki } from '@fecpc/content/training';
+import {
+  APPROVAL_THRESHOLD,
+  announcements,
+  CONTRIBUTION,
+  DOC_FOLDERS,
+  sheet,
+} from '@fecpc/content/member-area';
+import { cols, volunteerShifts } from '@fecpc/content/training';
 import {
   can,
   canFully,
   FEE_KEYS,
+  WALLETS_KEY,
+  walletsOf,
+  cleanWallets,
+  cleanXpRates,
+  xpRates,
+  XP_KEY,
+  INVITE_MAIL,
+  MAIL_CLUB,
+  renderMail,
   postName,
   postableRoles,
   posts,
@@ -54,7 +69,7 @@ import {
 import { teamHandlers } from './teams.ts';
 import { eventHandlers } from './events.ts';
 import { decideApplication, inviteNotice, recruitHandlers } from './recruit.ts';
-import { mailHandlers } from './mail.ts';
+import { enqueue, mailHandlers, mailReady } from './mail.ts';
 import { AUDIT_AREAS, type AuditArea, type AuditEntry, type AuditPage } from '@fecpc/contracts';
 import {
   checkProfile,
@@ -65,7 +80,14 @@ import {
   type ProfileField,
 } from '@fecpc/contracts';
 import { challengeHandlers, problemset, sheetHandlers } from './sheets.ts';
+
+// A roadmap problem `p` is solved for member $1 when ticked by hand, or, for a Codeforces link, when the member's
+// Codeforces sync has it (`synced`: those cannot be unticked).
+const IP_SYNCED = `exists (select 1 from cf_solves cs where cs.user_id = $1 and cs.problem = p.cf_id)`;
+const IP_SOLVED = `(exists (select 1 from interview_user_progress up where up.problem_id = p.id and up.user_id = $1) or ${IP_SYNCED})`;
 import { learningHandlers } from './learning.ts';
+import { isWikiPage, wikiHandlers } from './wiki.ts';
+import { financeMessageHandlers } from './finance-messages.ts';
 import {
   forgetShared,
   isAdmin,
@@ -205,9 +227,9 @@ const flip = (list: string[], id: string, on: boolean) =>
   on ? (list.includes(id) ? list : [...list, id]) : list.filter((x) => x !== id);
 
 // What each personal list accepts. Anything else is refused, so a list can never hold an id that earns XP for nothing.
-const lists: Record<string, (id: string) => boolean> = {
+const lists: Record<string, (id: string, c: Db) => boolean | Promise<boolean>> = {
   solved: (id) => sheet.some((p) => p.id === id),
-  done: (id) => wiki.some((w) => 'wiki:' + w.id === id),
+  done: (id, c) => isWikiPage(c, id),
   read: (id) => announcements.some((a) => a.id === id) || /^(an:\d{1,9}|n:[\w:.-]{1,70})$/.test(id),
 };
 // Shared switches: who may flip them. Everything not listed here is a personal preference.
@@ -257,7 +279,12 @@ async function submitPayment(
   i: Record<string, unknown>,
   inv: { id: string; label: string; amount: number },
 ) {
-  const via = pick(i.via, ['bKash', 'Nagad', 'Rocket'] as const, 'wallet'),
+  // The member picks one of the club's active wallets; the record names it, so the Treasurer knows which statement to check.
+  const kv = (await c.query(`select value from club where key = $1`, ['kv:' + WALLETS_KEY]))
+    .rows[0];
+  const wallet = walletsOf({ [WALLETS_KEY]: kv?.value }).find((w) => w.active && w.id === i.wallet);
+  if (!wallet) throw new Fail(400, 'That payment method is no longer in use. Pick another.');
+  const via = wallet.provider,
     trx = String(i.trx ?? '')
       .trim()
       .toUpperCase(),
@@ -271,8 +298,8 @@ async function submitPayment(
     throw new Fail(400, 'Enter the 11-digit number the money was sent from.');
   // The two unique indexes are the rule; checking first would let two simultaneous submissions both pass.
   const r = await c.query(
-    `insert into payments (user_id, invoice_id, label, amount, via, trx, sender) values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing returning id`,
-    [a.id, inv.id, inv.label, inv.amount, via, trx, sender],
+    `insert into payments (user_id, invoice_id, label, amount, via, trx, sender, paid_to) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing returning id`,
+    [a.id, inv.id, inv.label, inv.amount, via, trx, sender, wallet.number],
   );
   if (!r.rows[0]) {
     const mine = (
@@ -405,12 +432,16 @@ const handlers: Record<string, Handler<Progress>> = {
   ...sheetHandlers,
   ...challengeHandlers,
   ...learningHandlers,
+  ...wikiHandlers,
+  ...financeMessageHandlers,
   async toggle(c, a, p, i) {
     const id = key(i.id),
       list = String(i.list),
       now = (has: boolean) => (typeof i.on === 'boolean' ? i.on : !has);
     if (lists[list]) {
-      need(lists[list](id), 'That item does not exist.');
+      need(await lists[list](id, c), 'That item does not exist.');
+      // A read wiki page stays read: its XP is earned once, and unmarking and marking again cannot farm it.
+      need(list !== 'done' || now(p.done.includes(id)), 'A page you have read stays read.');
       // Reading earns XP, so an inbox id or announcement must really be one this member was sent.
       if (list === 'read' && now(p.read.includes(id)) && !announcements.some((x) => x.id === id))
         need(await inInbox(c, a.id, id), 'That item does not exist.');
@@ -456,6 +487,7 @@ const handlers: Record<string, Handler<Progress>> = {
   async checkin(_c, _a, p) {
     if (p.checkin === today()) return;
     p.run = p.checkin === yesterday() ? p.run + 1 : 1;
+    p.days += 1;
     p.checkin = today();
   },
   async flag(c, a, p, i) {
@@ -575,6 +607,36 @@ const handlers: Record<string, Handler<Progress>> = {
     );
     await submitPayment(c, a, i, inv);
   },
+  /** Treasury → Member dues → Paid in cash: the member's oldest open bill, recorded as verified by this officer. */
+  async cashPayment(c, a, _p, i) {
+    need(canFully(a.roles, 'payments.verify'), 'Only the Treasurer records payments.');
+    const member = key(i.member);
+    need(member !== a.id, 'Someone else must record your own payment.');
+    const st = await loadState(c, member);
+    need(st && !st.me.system, 'That member does not exist.');
+    const open = (
+      await c.query(
+        `select invoice_id from payments where user_id = $1 and status <> 'rejected'
+        union select invoice_id from waiver_requests where user_id = $1 and status = 'waived'`,
+        [member],
+      )
+    ).rows.map((r) => r.invoice_id as string);
+    const inv = st!.s.dues
+      .filter((d) => !open.includes(d.id))
+      .sort((x, y) => x.due.localeCompare(y.due))[0];
+    need(inv, 'That member has no open bill.');
+    const r = await c.query(
+      `insert into payments (user_id, invoice_id, label, amount, via, trx, sender, status, decided_by, decided_at)
+       values ($1, $2, $3, $4, 'Cash', $5, '', 'verified', $6, now()) on conflict do nothing returning id`,
+      [member, inv!.id, inv!.label, inv!.amount, `CASH-${inv!.id}-${member}`, a.id],
+    );
+    need(r.rows[0], 'That bill was paid a moment ago.');
+    await audit(
+      c,
+      a,
+      `recorded a cash payment PAY-${r.rows[0].id} from ${st!.me.name} for ${inv!.id} (${tk(inv!.amount)})`,
+    );
+  },
   async contribute(c, a, _p, i) {
     person(a);
     need(a.roles.includes('alumni'), 'Contributions are for alumni; members pay their dues.');
@@ -586,6 +648,43 @@ const handlers: Record<string, Handler<Progress>> = {
       .trim()
       .toUpperCase();
     await submitPayment(c, a, i, { id: 'GIFT-' + trx, label: CONTRIBUTION, amount });
+  },
+  /** XP amounts for everything that earns XP. Totals are recomputed with them for everyone, at once. */
+  async setXpRates(c, a, _p, i) {
+    need(a.role === 'super_admin', 'Only the Super Admin sets XP amounts.');
+    const rates = cleanXpRates(i.rates);
+    if (typeof rates === 'string') throw new Fail(400, rates);
+    const before = xpRates(
+      Object.fromEntries(
+        (
+          await c.query(`select value #>> '{}' v from club where key = $1`, ['kv:' + XP_KEY])
+        ).rows.map((r) => [XP_KEY, r.v]),
+      ),
+    );
+    const changed = (Object.keys(rates) as (keyof typeof rates)[]).filter(
+      (k) => rates[k] !== before[k],
+    );
+    if (!changed.length) return 'Nothing changed.';
+    await setClub(c, a, 'kv:' + XP_KEY, JSON.stringify(rates));
+    await audit(
+      c,
+      a,
+      `changed XP amounts: ${changed.map((k) => `${k} ${before[k]} → ${rates[k]}`).join(', ')}`,
+    );
+  },
+  async setWallets(c, a, _p, i) {
+    need(
+      canFully(a.roles, 'finance.wallets'),
+      'Only the Treasurer or President sets the payment methods.',
+    );
+    const list = cleanWallets(i.wallets);
+    if (typeof list === 'string') throw new Fail(400, list);
+    await setClub(c, a, 'kv:' + WALLETS_KEY, JSON.stringify(list));
+    await audit(
+      c,
+      a,
+      `set the payment methods: ${list.map((w) => `${w.provider} ${w.number}${w.active ? '' : ' (off)'}`).join(', ')}`,
+    );
   },
   async setFee(c, a, _p, i) {
     need(canFully(a.roles, 'finance.fee'), 'Only the President or Secretary sets the dues.');
@@ -946,9 +1045,31 @@ const handlers: Record<string, Handler<Progress>> = {
       to = String(i.to);
     if (kind === 'payment') {
       need(canFully(a.roles, 'payments.verify'), 'Only the Treasurer verifies payments.');
-      pick(to, ['verified', 'rejected'], 'decision');
+      pick(to, ['verified', 'rejected', 'pending'], 'decision');
       const n = /^PAY-(\d{1,9})$/.exec(id);
       need(n, 'That payment does not exist.');
+      // Back to waiting: undoes a verify or a reject. Not when the member has since paid the same bill again, nor for
+      // cash, which has no statement to check.
+      if (to === 'pending') {
+        const r = await c.query(
+          `update payments p set status = 'pending', decided_by = null, note = null, decided_at = null, updated_at = now()
+           where p.id = $1 and p.status <> 'pending' and p.user_id <> $2 and p.via <> 'Cash'
+             and not exists (select 1 from payments o where o.id <> p.id and o.status <> 'rejected'
+               and ((o.user_id = p.user_id and o.invoice_id = p.invoice_id) or o.trx = p.trx))
+           returning amount`,
+          [+n[1]!, a.id],
+        );
+        if (!r.rows[0])
+          throw new Fail(
+            409,
+            'That payment cannot go back to waiting: it was paid again since, or it is cash.',
+          );
+        return void (await audit(
+          c,
+          a,
+          `moved payment ${id} (${tk(r.rows[0].amount)}) back to waiting`,
+        ));
+      }
       const note = to === 'rejected' ? text(i.reason, 3, 200, 'The reason for rejecting') : null; // the member is shown this
       const r = await c.query(
         `update payments set status = $2, decided_by = $3, note = $4, decided_at = now(), updated_at = now() where id = $1 and status = 'pending' and user_id <> $3 returning amount, via`,
@@ -999,7 +1120,7 @@ const handlers: Record<string, Handler<Progress>> = {
       if (big && x.status === 'pending')
         pick(
           to,
-          ['sent to President'],
+          ['sent to President', 'rejected'],
           'decision: a large expense is first passed up, then decided by a second officer',
         );
       else pick(to, ['approved', 'rejected'], 'decision');
@@ -1028,16 +1149,17 @@ const handlers: Record<string, Handler<Progress>> = {
       await memberOrNull(c, i.who),
       isoDay(i.due, 'The due date'),
       pick(i.col ?? 'To do', cols, 'column'),
+      text(i.notes ?? '', 0, 2000, 'The notes'),
     ];
     if (i.id === undefined || i.id === null) {
       await c.query(
-        `insert into committee_tasks (title, who, due, col, created_by) values ($1, $2, $3, $4, $5)`,
+        `insert into committee_tasks (title, who, due, col, notes, created_by) values ($1, $2, $3, $4, $5, $6)`,
         [...v, a.id],
       );
       return void (await audit(c, a, `added task: ${v[0]}`));
     }
     const r = await c.query(
-      `update committee_tasks set title = $2, who = $3, due = $4, col = $5 where id = $1`,
+      `update committee_tasks set title = $2, who = $3, due = $4, col = $5, notes = $6 where id = $1`,
       [posInt(i.id, 'task'), ...v],
     );
     if (!r.rowCount) throw new Fail(404, 'That task does not exist.');
@@ -1055,11 +1177,10 @@ const handlers: Record<string, Handler<Progress>> = {
         holder === null || holder === a.id || isAdmin(a.roles),
         'Only an admin hands equipment to someone else.',
       );
-      await c.query(`insert into inventory (name, holder, created_by) values ($1, $2, $3)`, [
-        name,
-        holder,
-        a.id,
-      ]);
+      await c.query(
+        `insert into inventory (name, holder, created_by, held_since) values ($1, $2::text, $3, case when $2::text is null then null else now() end)`,
+        [name, holder, a.id],
+      );
       return void (await audit(
         c,
         a,
@@ -1076,15 +1197,23 @@ const handlers: Record<string, Handler<Progress>> = {
     need(isCommittee(a.roles), 'Only the committee manages the workspace.');
     const title = text(i.title, 3, 120, 'The title'),
       about = text(i.about ?? '', 0, 300, 'The description'),
-      url = optionalUrl(i.url, 'The link');
+      url = optionalUrl(i.url, 'The link'),
+      folder = pick(i.folder ?? 'Events', DOC_FOLDERS, 'folder');
     need(url, 'Add a link to the document.');
-    await c.query(`insert into documents (title, about, url, created_by) values ($1, $2, $3, $4)`, [
-      title,
-      about,
-      url,
-      a.id,
-    ]);
+    await c.query(
+      `insert into documents (title, about, url, folder, created_by) values ($1, $2, $3, $4, $5)`,
+      [title, about, url, folder, a.id],
+    );
     await audit(c, a, `added document: ${title}`);
+  },
+  // Pinned documents sort first for the whole committee.
+  async pinDoc(c, a, _p, i) {
+    need(isCommittee(a.roles), 'Only the committee manages the workspace.');
+    const r = await c.query(`update documents set pinned = $2 where id = $1`, [
+      posInt(i.id, 'document'),
+      i.pinned === true,
+    ]);
+    if (!r.rowCount) throw new Fail(404, 'That document does not exist.');
   },
   async deleteDoc(c, a, _p, i) {
     await opsDelete(c, a, 'documents', i.id, 'document');
@@ -1110,7 +1239,10 @@ const handlers: Record<string, Handler<Progress>> = {
     else if (to === a.id) {
       if (item.holder) throw new Fail(409, 'That item is already checked out.');
     } else need(isAdmin(a.roles), 'Only an admin hands equipment to someone else.');
-    await c.query(`update inventory set holder = $2 where id = $1`, [item.id, to]);
+    await c.query(
+      `update inventory set holder = $2, held_since = case when $2::text is null then null else now() end where id = $1`,
+      [item.id, to],
+    );
     await audit(c, a, `${to ? `gave ${item.name} to ${to}` : `returned ${item.name}`}`);
   },
   // Event budgets: the Treasurer plans them; what is spent comes from approved expenses filed under the name.
@@ -1240,7 +1372,12 @@ const handlers: Record<string, Handler<Progress>> = {
     );
     if (!r.rows[0]) throw new Fail(404, 'That member does not exist, or outranks you.');
     if (i.on) await c.query(`delete from sessions where user_id = $1`, [user]); // signed out everywhere, immediately
-    await audit(c, a, `${i.on ? 'suspended' : 'reinstated'} ${r.rows[0].name}`);
+    const why = i.on && typeof i.reason === 'string' ? i.reason.trim().slice(0, 200) : '';
+    await audit(
+      c,
+      a,
+      `${i.on ? 'suspended' : 'reinstated'} ${r.rows[0].name}${why ? `: ${why}` : ''}`,
+    );
   },
   // A fresh one-time link: the first password for someone who never signed in, or a reset for someone locked out.
   async invite(c, a, _p, i) {
@@ -1268,6 +1405,90 @@ const handlers: Record<string, Handler<Progress>> = {
     );
     await audit(c, a, `issued a ${t.joined ? 'password reset' : 'new invite'} link for ${t.name}`);
     return `${t.joined ? 'Password reset' : 'Invite'} link for ${t.name}. It works once and expires in 7 days: /login?invite=${token}`;
+  },
+  /**
+   * The President or Super Admin adds one person by email, with their role (Super Admin) or post already set.
+   * They get a one-time link by email; setting a password signs them in. The email is the account's key.
+   */
+  async addMember(c, a, _p, i) {
+    need(canFully(a.roles, 'roles.assign'), 'Only the President or Super Admin adds members.');
+    const name = text(i.name, 2, 80, 'The name'),
+      email = text(i.email, 5, 200, 'Email').toLowerCase(),
+      dept = text(i.dept, 2, 40, 'The department'),
+      batch = Number(i.batch);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      throw new Fail(400, 'Enter a valid email address.');
+    if (!Number.isInteger(batch) || batch < 1 || batch > 99)
+      throw new Fail(400, 'The batch is a number from 1 to 99.');
+    const role: Role = i.role ? pick(i.role, postableRoles, 'role') : 'member';
+    need(
+      role === 'member' || a.role === 'super_admin',
+      'Only the Super Admin gives a role; give a post instead.',
+    );
+    const post = i.post ? pick(i.post, posts, 'post') : null;
+    const taken = (await c.query(`select name, suspended from users where email = $1`, [email]))
+      .rows[0];
+    if (taken)
+      throw new Fail(
+        409,
+        `${email} already belongs to ${taken.name}${taken.suspended ? ' (suspended)' : ''}. Send them a new link from Members instead.`,
+      );
+    const slug = (
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 30) || 'member'
+      ).padEnd(2, '_'),
+      token = newToken();
+    // The unique email decides a race between two officers adding the same person: the second insert does nothing.
+    const made = (
+      await c.query(
+        `insert into users (id, email, invite_hash, invite_expires, name, batch, dept, role, post, title, status)
+         select $1 || case when exists (select 1 from users where id = $1) then '_' || $2 else '' end,
+           $3, $4, now() + interval '7 days', $5, $6, $7, $8, $9, $10, 'invited'
+         on conflict (email) do nothing returning id`,
+        [
+          slug,
+          newToken()
+            .replace(/[^a-z0-9]/g, '')
+            .slice(0, 6) || 'x',
+          email,
+          sha(token),
+          name,
+          batch,
+          dept,
+          role,
+          post,
+          post && post !== 'member' ? postName[post] : role === 'member' ? null : roleName[role],
+        ],
+      )
+    ).rows[0];
+    if (!made) throw new Fail(409, `${email} was just added by someone else.`);
+    const what = post && post !== 'member' ? postName[post] : roleName[role];
+    const mailed = mailReady();
+    if (mailed) {
+      const site = process.env.APP_PUBLIC_URL || 'http://localhost:3000';
+      await enqueue(c, {
+        to: email,
+        kind: 'invite',
+        expires: new Date(Date.now() + 7 * 864e5),
+        ...renderMail(INVITE_MAIL, {
+          name,
+          email,
+          role: what,
+          by: a.name,
+          link: `${site}/login?invite=${token}`,
+          club: MAIL_CLUB,
+        }),
+      });
+    }
+    await audit(
+      c,
+      a,
+      `added ${name} (${email}) as ${what}; set-password ${mailed ? 'email queued' : 'link shown to the officer (email not set up)'}`,
+    );
+    return inviteNotice(c, [{ name, email, token, mailed }]);
   },
   /** An officer edits another member's profile directly. Members ask with `profileRequest` instead. */
   async updateProfile(c, a, _p, i) {
@@ -1438,6 +1659,119 @@ const handlers: Record<string, Handler<Progress>> = {
     await c.query(`delete from alumni_jobs where id = $1`, [jobId]);
     await audit(c, a, `deleted alumni job #${jobId} (${row.company} — ${row.role})`);
     return { success: true, deleted: true };
+  },
+  /** Alumni desk → Edit: the author (or an admin) rewrites a posted job with the same rules as posting it. */
+  async updateAlumniJob(c, a, _p, i) {
+    person(a);
+    const jobId = posInt(i.jobId, 'job');
+    const row = (
+      await c.query(`select alumni_id from alumni_jobs where id = $1 and source = 'manual'`, [
+        jobId,
+      ])
+    ).rows[0];
+    if (!row) throw new Fail(404, 'That job listing does not exist.');
+    need(
+      row.alumni_id === a.id || canFully(a.roles, 'alumni.job.fetch'),
+      'Only the author or an admin can edit this job.',
+    );
+    const j = jobFields(i);
+    await c.query(
+      `update alumni_jobs set company = $2, role = $3, title = $3, location = $4, url = $5, vacancies = $6,
+         job_type = $7, experience = $8, salary = $9, description = $10, responsibilities = $11::jsonb,
+         requirements = $12::jsonb, deadline = coalesce($13::date, deadline), company_logo_url = $14
+       where id = $1`,
+      [
+        jobId,
+        j.company,
+        j.role,
+        j.location,
+        j.url,
+        j.vacancies,
+        j.jobType,
+        j.experience,
+        j.salary,
+        j.description,
+        JSON.stringify(j.responsibilities),
+        JSON.stringify(j.requirements),
+        j.deadline,
+        j.logo,
+      ],
+    );
+    await audit(c, a, `edited alumni job #${jobId} (${j.company} — ${j.role})`);
+  },
+  /** Alumni desk → Close early / Reopen. A closed job leaves the Jobs board but stays in My listings. */
+  async closeAlumniJob(c, a, _p, i) {
+    person(a);
+    const jobId = posInt(i.jobId, 'job');
+    const open = Boolean(i.open);
+    const row = (
+      await c.query(`select alumni_id, company, role from alumni_jobs where id = $1`, [jobId])
+    ).rows[0];
+    if (!row) throw new Fail(404, 'That job listing does not exist.');
+    need(
+      row.alumni_id === a.id || canFully(a.roles, 'alumni.job.fetch'),
+      'Only the author or an admin can close this job.',
+    );
+    await c.query(
+      `update alumni_jobs set closed_at = case when $2 then null else now() end where id = $1`,
+      [jobId, open],
+    );
+    await audit(
+      c,
+      a,
+      `${open ? 'reopened' : 'closed'} alumni job #${jobId} (${row.company} — ${row.role})`,
+    );
+  },
+  /**
+   * Alumni desk → Profile and Availability: an alumnus edits what the alumni directory shows about them, directly.
+   * Name, batch, photo and handles still go through a profile request. Only the keys sent change.
+   */
+  async saveAlumniProfile(c, a, _p, i) {
+    person(a);
+    need(a.role === 'alumni', 'Only alumni have an alumni profile.');
+    const { value, errors } = checkProfile(
+      Object.fromEntries(
+        (['location', 'bio', 'skills', 'github_url', 'linkedin_url'] as const)
+          .filter((k) => Object.hasOwn(i, k))
+          .map((k) => [k, i[k]]),
+      ),
+    );
+    const err = Object.values(errors)[0];
+    if (err) throw new Fail(400, err);
+    const ch = profileDiff(value, await currentProfile(c, a.id));
+    await applyProfile(c, a.id, ch);
+    const done = Object.keys(ch).map((k) => PROFILE_LABEL[k as ProfileField] ?? k);
+    if (Object.hasOwn(i, 'title')) {
+      const t = i.title ? text(i.title, 1, 80, 'Headline') : null;
+      await c.query(`update users set title = $2 where id = $1`, [a.id, t]);
+      done.push('Headline');
+    }
+    if (Object.hasOwn(i, 'experience')) {
+      const list = Array.isArray(i.experience) ? (i.experience as In[]) : [];
+      if (list.length > 12) throw new Fail(400, 'Up to 12 roles.');
+      const rows = list.map((x) => ({
+        role: text(x.role, 1, 120, 'A role'),
+        period: x.period ? text(x.period, 1, 60, 'A period') : '',
+        summary: x.summary ? text(x.summary, 1, 400, 'A summary') : '',
+      }));
+      await c.query(`update users set experience = $2::jsonb where id = $1`, [
+        a.id,
+        JSON.stringify(rows),
+      ]);
+      done.push('Experience');
+    }
+    // Away: questions stay switched on and come back by themselves on that day.
+    if (Object.hasOwn(i, 'available') || Object.hasOwn(i, 'awayUntil')) {
+      const away = i.awayUntil ? String(i.awayUntil) : null;
+      if (away && (!/^\d{4}-\d{2}-\d{2}$/.test(away) || Number.isNaN(Date.parse(away))))
+        throw new Fail(400, 'The return date must be a date.');
+      await c.query(
+        `update users set available_for_questions = $2, away_until = $3::date where id = $1`,
+        [a.id, away ? true : Boolean(i.available), away],
+      );
+      done.push('Availability');
+    }
+    if (done.length) await audit(c, a, `edited their alumni profile: ${done.join(', ')}`);
   },
   async toggleInterviewProblem(c, a, _p, i) {
     person(a);
@@ -1812,6 +2146,23 @@ const handlers: Record<string, Handler<Progress>> = {
     await audit(c, a, `deleted interview roadmap #${roadmapId}: ${r.rows[0].name}`);
     return { deleted: true };
   },
+  // The topic's editorial or playlist link, set from the topic drawer without opening the whole editor.
+  async setInterviewTopicLink(c, a, _p, i) {
+    roadmapManager(a);
+    const topicId = posInt(i.topicId, 'topic');
+    const link = optionalUrl(i.link, 'Editorial link');
+    const r = await c.query(`update interview_topics set link = $2 where id = $1 returning name`, [
+      topicId,
+      link,
+    ]);
+    if (!r.rowCount) throw new Fail(404, 'That topic does not exist.');
+    await audit(
+      c,
+      a,
+      `${link ? 'set' : 'removed'} the editorial link of topic #${topicId}: ${r.rows[0].name}`,
+    );
+    return { link };
+  },
   async deleteBlogPost(c, a, _p, i) {
     const id = posInt(i.id, 'post');
     const post = (await c.query(`select id, author_id, title from blog_posts where id = $1`, [id]))
@@ -1861,6 +2212,7 @@ area(
   'postRole',
   'appointPresident',
   'invite',
+  'addMember',
   'suspend',
   'makeAlumni',
   'profile',
@@ -1871,7 +2223,16 @@ area(
   'handle',
   'vjudge',
 );
-area('Finance', 'pay', 'contribute', 'setFee', 'expense', 'saveBudget', 'deleteBudget');
+area(
+  'Finance',
+  'pay',
+  'contribute',
+  'setFee',
+  'setWallets',
+  'expense',
+  'saveBudget',
+  'deleteBudget',
+);
 area(
   'Events',
   'eventSave',
@@ -1907,6 +2268,7 @@ area(
   'saveTask',
   'deleteTask',
   'saveDoc',
+  'pinDoc',
   'deleteDoc',
   'saveItem',
   'deleteItem',
@@ -1915,7 +2277,14 @@ area(
 area(
   'Training',
   'sheetSave',
+  'sheetSuggest',
+  'sheetReview',
   'sheetDelete',
+  'wikiSave',
+  'wikiSuggest',
+  'wikiReview',
+  'wikiDelete',
+  'wikiVote',
   'challenge',
   'challengeDelete',
   'courseAdd',
@@ -1927,6 +2296,8 @@ area(
   'teamRename',
   'teamInvite',
   'teamJoin',
+  'teamDecline',
+  'teamUninvite',
   'teamLeave',
 );
 area(
@@ -1940,10 +2311,11 @@ area(
   'deleteInterviewTip',
   'createInterviewProblem',
   'deleteInterviewProblem',
+  'setInterviewTopicLink',
   'setAvailableForQuestions',
 );
 area('Email', 'mailTest', 'mailRetry');
-area('Security & settings', 'flag', 'kv');
+area('Security & settings', 'flag', 'kv', 'setXpRates');
 /** `decide` covers three officer queues; its section follows the kind. */
 const areaOf = (type: string, i: In): AuditArea | '' =>
   type === 'decide' ? (i.kind === 'application' ? 'Recruitment' : 'Finance') : (AREA[type] ?? '');
@@ -1974,7 +2346,8 @@ export async function act(userId: string, input: unknown): Promise<unknown> {
     run = handlers[String(i.type)];
   if (!run || !Object.hasOwn(handlers, String(i.type))) throw new Fail(400, 'Unknown action.');
   // These read the Codeforces problemset (up to 15 s cold): fetch it before the transaction holds the actor's row.
-  if (i.type === 'challenge' || i.type === 'sheetSave') await problemset();
+  if (i.type === 'challenge' || i.type === 'sheetSave' || i.type === 'sheetSuggest')
+    await problemset();
   return tx(async (c) => {
     const u = (
       await c.query(
@@ -2002,18 +2375,35 @@ export async function act(userId: string, input: unknown): Promise<unknown> {
 }
 
 /** Member export for officers. The download itself is the audited event. */
-export async function exportMembers(userId: string) {
+/** Every member as CSV, or only `ids` when given (at most 1000). */
+export async function exportMembers(userId: string, ids?: unknown) {
+  const pick =
+    ids === undefined
+      ? null
+      : Array.isArray(ids) && ids.length && ids.length <= 1000
+        ? ids.map(key)
+        : (() => {
+            throw new Fail(400, 'Pick the members to export.');
+          })();
   return tx(async (c) => {
     const u = (
-      await c.query(`select role, ${ROLES}, name from users where id = $1 and not suspended`, [
+      await c.query(`select id, role, ${ROLES}, name from users where id = $1 and not suspended`, [
         userId,
       ])
     ).rows[0];
     if (!u || !can(u.roles, 'data.export')) throw new Fail(403, 'Your role cannot export data.');
-    await audit(c, u, 'exported member data (CSV)');
+    await audit(
+      c,
+      u,
+      pick
+        ? `exported ${pick.length} member${pick.length === 1 ? '' : 's'} (CSV)`
+        : 'exported member data (CSV)',
+    );
     const rows = (
       await c.query(
-        `select name, handle, batch, dept, rating, solved, case when suspended then 'suspended' else 'active' end as status from users where not system order by name`,
+        `select name, handle, batch, dept, rating, solved, case when suspended then 'suspended' else 'active' end as status
+         from users where not system and ($1::text[] is null or id = any($1)) order by name`,
+        [pick],
       )
     ).rows;
     // A leading = + - @ would run as a formula when the file is opened in a spreadsheet.
@@ -2034,6 +2424,36 @@ export async function exportMembers(userId: string) {
 }
 
 /** Cursor-paginated Feed posts for infinite scroll. */
+/**
+ * The "best" order shared by the feed, ideas and blogs. Every 10x more engagement is worth two days of freshness
+ * (log10 of engagement plus age in two-day units), so a new post starts above old quiet ones but below a recent hit,
+ * and sinks only as newer or better ones arrive. It does not depend on `now()`, so a page's last rank is an exact
+ * keyset cursor: no repeats or gaps while scrolling.
+ */
+export const BEST_DECADE_SECONDS = 2 * 86_400;
+const bestRank = (engagement: string, at: string) =>
+  `(sign(${engagement})::float8 * log(greatest(abs(${engagement}), 1)::float8) + extract(epoch from ${at})::float8 / ${BEST_DECADE_SECONDS})`;
+/** `rank:id` keyset: rows after it in (rank desc, id desc) order. */
+const afterRank = (cursor: unknown, rank: string, id: string, idx: number) => {
+  const m = /^(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?):(\d+)$/i.exec(String(cursor ?? ''));
+  return m
+    ? {
+        sql: `(${rank} < $${idx}::float8 or (${rank} = $${idx}::float8 and ${id} < $${idx + 1}))`,
+        params: [Number(m[1]), Number(m[2])],
+      }
+    : null;
+};
+/** Within one page, no author twice in a row when someone else can go between: the page reads like a feed. */
+export function spreadAuthors<T>(rows: T[], author: (x: T) => string): T[] {
+  const out = [...rows];
+  for (let k = 1; k < out.length; k++) {
+    if (author(out[k]!) !== author(out[k - 1]!)) continue;
+    const j = out.findIndex((x, n) => n > k && author(x) !== author(out[k - 1]!));
+    if (j > 0) out.splice(k, 0, out.splice(j, 1)[0]!);
+  }
+  return out;
+}
+
 export async function listFeedPosts(
   db: Db,
   userId: string,
@@ -2054,8 +2474,7 @@ export async function listFeedPosts(
   const where: string[] = input.mine ? ['fp.user_id = $1'] : [];
   const params: unknown[] = [userId];
   let idx = 2;
-  // Hot ranks move as posts age, so a keyset cursor cannot hold; page by offset instead.
-  const offset = sort === 'hot' ? Math.max(0, Math.floor(Number(input.cursor)) || 0) : 0;
+  const HOT = bestRank('fp.score', 'fp.created_at');
 
   if (q) {
     where.push(`(fp.title ilike $${idx} or fp.body_md ilike $${idx})`);
@@ -2067,13 +2486,15 @@ export async function listFeedPosts(
     params.push(category);
     idx++;
   }
-  if (
-    sort !== 'hot' &&
-    input.cursor !== undefined &&
-    input.cursor !== null &&
-    String(input.cursor).trim() !== ''
-  ) {
-    if (sort === 'top') {
+  if (input.cursor !== undefined && input.cursor !== null && String(input.cursor).trim() !== '') {
+    if (sort === 'hot') {
+      const after = afterRank(input.cursor, HOT, 'fp.id', idx);
+      if (after) {
+        where.push(after.sql);
+        params.push(...after.params);
+        idx += 2;
+      }
+    } else if (sort === 'top') {
       const m = /^(-?\d+):(\d+)$/.exec(String(input.cursor));
       if (m) {
         where.push(`(fp.score < $${idx} or (fp.score = $${idx} and fp.id < $${idx + 1}))`);
@@ -2091,39 +2512,39 @@ export async function listFeedPosts(
   }
 
   params.push(limit + 1);
-  // Hot: net votes decay with age in hours (gravity 1.5), so fresh, well-voted posts rise. In float8: extract()
-  // returns numeric, and numeric power() over every post took 0.3 s at 20k posts.
+  // Hot is the shared "best" order: votes and freshness balanced, see bestRank.
   const orderBy =
     sort === 'top'
       ? `fp.score desc, fp.id desc`
       : sort === 'hot'
-        ? `(fp.score + 1) / power(extract(epoch from now() - fp.created_at)::float8 / 3600 + 2, 1.5) desc, fp.id desc`
+        ? `${HOT} desc, fp.id desc`
         : `fp.created_at desc, fp.id desc`;
   const sql = `
     select fp.id, fp.user_id, u.name as author_name, greatest(u.problems_solved, u.solved) as author_solved,
       u.rating as author_rating, u.title as author_role, ${face('u')} as author_avatar,
       fp.title, left(fp.body_md, 400) as body_md, fp.category, fp.score,
       coalesce(v.value, 0)::int as my_vote,
-      fp.created_at, fp.updated_at
+      fp.created_at, fp.updated_at, ${HOT} as rank
     from feed_posts fp
     join users u on u.id = fp.user_id
     left join feed_votes v on v.post_id = fp.id and v.user_id = $1
     ${where.length ? 'where ' + where.join(' and ') : ''}
     order by ${orderBy}
-    limit $${idx} offset ${offset}`;
-  const rows = (await db.query(sql, params)).rows as FeedPostSummary[];
+    limit $${idx}`;
+  const rows = (await db.query(sql, params)).rows as (FeedPostSummary & { rank: number })[];
   const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  const last = items[items.length - 1];
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const last = page[page.length - 1];
   const nextCursor =
     hasMore && last
       ? sort === 'hot'
-        ? String(offset + limit)
+        ? `${last.rank}:${last.id}`
         : sort === 'top'
           ? `${last.score}:${last.id}`
           : String(last.id)
       : null;
-  return { items, nextCursor };
+  const items = page.map(({ rank: _rank, ...x }) => x);
+  return { items: sort === 'hot' ? spreadAuthors(items, (x) => x.user_id) : items, nextCursor };
 }
 
 /** Reported feed posts, most-reported first, for members who moderate the feed. */
@@ -2231,10 +2652,10 @@ export async function listIdeas(
   let cursorClause = '';
   if (input.cursor !== undefined && input.cursor !== null && String(input.cursor).trim() !== '') {
     if (sort === 'top') {
-      const m = /^(\d+):(\d+)$/.exec(String(input.cursor));
-      if (m) {
-        cursorClause = `where (upvotes < $${idx} or (upvotes = $${idx} and id < $${idx + 1}))`;
-        params.push(Number(m[1]), Number(m[2]));
+      const after = afterRank(input.cursor, 'rank', 'id', idx);
+      if (after) {
+        cursorClause = `where ${after.sql}`;
+        params.push(...after.params);
         idx += 2;
       }
     } else {
@@ -2256,23 +2677,29 @@ export async function listIdeas(
         (select count(*)::int from reactions r where r.target = 'idea:' || i.id) as upvotes,
         (select count(*)::int from idea_interests ii where ii.idea_id = i.id) as interested_count,
         (select count(*)::int from idea_interests ii where ii.idea_id = i.id and ii.status = 'accepted') as accepted_count,
+        (select coalesce(json_agg(x.user_id), '[]') from (select ii.user_id from idea_interests ii
+          where ii.idea_id = i.id and ii.status = 'accepted' order by ii.decided_at nulls last limit 3) x) as accepted_ids,
         (select ii.status from idea_interests ii where ii.idea_id = i.id and ii.user_id = $1) as my_interest,
         i.created_at, i.updated_at
       from ideas i
       join users u on u.id = i.user_id
       ${where.length ? 'where ' + where.join(' and ') : ''}
+    ), ranked as (
+      -- An interested member counts twice an upvote: it is a commitment, not a click.
+      select *, ${bestRank('(upvotes + 2 * interested_count)', 'created_at')} as rank from base
     )
-    select * from base
+    select * from ranked
     ${cursorClause}
-    order by ${sort === 'top' ? 'upvotes desc, id desc' : 'created_at desc, id desc'}
+    order by ${sort === 'top' ? 'rank desc, id desc' : 'created_at desc, id desc'}
     limit $${idx}`;
-  const rows = (await db.query(sql, params)).rows as IdeaSummary[];
+  const rows = (await db.query(sql, params)).rows as (IdeaSummary & { rank: number })[];
   const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  const last = items[items.length - 1];
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const last = page[page.length - 1];
   const nextCursor =
-    hasMore && last ? (sort === 'top' ? `${last.upvotes}:${last.id}` : String(last.id)) : null;
-  return { items, nextCursor };
+    hasMore && last ? (sort === 'top' ? `${last.rank}:${last.id}` : String(last.id)) : null;
+  const items = page.map(({ rank: _rank, ...x }) => x);
+  return { items: sort === 'top' ? spreadAuthors(items, (x) => x.user_id) : items, nextCursor };
 }
 
 /**
@@ -2293,6 +2720,8 @@ export async function getIdeaDetail(
         (select count(*)::int from reactions r where r.target = 'idea:' || i.id) as upvotes,
         (select count(*)::int from idea_interests ii where ii.idea_id = i.id) as interested_count,
         (select count(*)::int from idea_interests ii where ii.idea_id = i.id and ii.status = 'accepted') as accepted_count,
+        (select coalesce(json_agg(x.user_id), '[]') from (select ii.user_id from idea_interests ii
+          where ii.idea_id = i.id and ii.status = 'accepted' order by ii.decided_at nulls last limit 3) x) as accepted_ids,
         (select ii.status from idea_interests ii where ii.idea_id = i.id and ii.user_id = $1) as my_interest,
         i.created_at, i.updated_at
       from ideas i
@@ -2328,7 +2757,7 @@ export async function getIdeaDetail(
 }
 
 /**
- * Paginated, filtered member roster for `/app/members`.
+ * Paginated, filtered member roster for `/club/members`.
  * Composes all filters (q, rating tier title, skill, batch, type) with AND.
  */
 export async function listMembers(
@@ -2339,6 +2768,7 @@ export async function listMembers(
     rating?: string;
     skill?: string;
     batch?: number | string;
+    sort?: string;
     page?: number;
     pageSize?: number;
   } = {},
@@ -2346,6 +2776,10 @@ export async function listMembers(
   members: MemberSummary[];
   total: number;
   clubTotal: number;
+  /** Current members seen since midnight (club time zone). */
+  activeToday: number;
+  /** Matches per rank title for the other filters, so each rank chip shows its count. */
+  rankCounts: Record<string, number>;
   hasMore: boolean;
   skills: string[];
   batches: number[];
@@ -2366,22 +2800,11 @@ export async function listMembers(
 
   if (q) {
     where.push(
-      `(u.name ilike $${idx} or coalesce(nullif(u.cf_handle, ''), u.handle) ilike $${idx})`,
+      `(u.name ilike $${idx} or coalesce(nullif(u.cf_handle, ''), u.handle) ilike $${idx}
+        or exists (select 1 from unnest(u.skills) sk where sk ilike $${idx}))`,
     );
     params.push(`%${q}%`);
     idx++;
-  }
-
-  if (rating && rating.toLowerCase() !== 'all ratings') {
-    // Same rule as rankFor: the Codeforces rating, else the stored one; none (<= 0) is Unrated.
-    const r = `coalesce(nullif(u.cf_rating, 0), u.rating, 0)`;
-    const tier = RANKS.find((t) => t.title.toLowerCase() === rating.toLowerCase());
-    if (rating.toLowerCase() === UNRATED_RANK.title.toLowerCase()) where.push(`${r} <= 0`);
-    else if (tier) {
-      where.push(`${r} between greatest(1, $${idx}::int) and $${idx + 1}::int`);
-      params.push(tier.min, Number.isFinite(tier.max) ? tier.max : 2_000_000_000);
-      idx += 2;
-    }
   }
 
   if (skill && skill.toLowerCase() !== 'any skill') {
@@ -2396,12 +2819,41 @@ export async function listMembers(
     idx++;
   }
 
+  // Same rule as rankFor: the Codeforces rating, else the stored one; none (<= 0) is Unrated.
+  const r = `coalesce(nullif(u.cf_rating, 0), u.rating, 0)`;
+  const baseWhereSql = where.join(' and ');
+  const baseParams = [...params];
+  // RANKS bounds are constants, so they are inlined; -1 is Unrated, past the last tier is the last tier.
+  const tierCase = `case when ${r} <= 0 then -1 ${RANKS.map((t, i) => `when ${r} <= ${Number.isFinite(t.max) ? t.max : 2_000_000_000} then ${i}`).join(' ')} else ${RANKS.length - 1} end`;
+
+  if (rating && rating.toLowerCase() !== 'all ratings') {
+    const tier = RANKS.find((t) => t.title.toLowerCase() === rating.toLowerCase());
+    if (rating.toLowerCase() === UNRATED_RANK.title.toLowerCase()) where.push(`${r} <= 0`);
+    else if (tier) {
+      where.push(`${r} between greatest(1, $${idx}::int) and $${idx + 1}::int`);
+      params.push(tier.min, Number.isFinite(tier.max) ? tier.max : 2_000_000_000);
+      idx += 2;
+    }
+  }
+
+  const order =
+    input.sort === 'solved'
+      ? `greatest(u.problems_solved, u.solved) desc, u.name asc`
+      : input.sort === 'streak'
+        ? `greatest(u.current_streak, u.streak) desc, u.name asc`
+        : input.sort === 'name'
+          ? `u.name asc`
+          : `coalesce(u.cf_rating, u.rating) desc, greatest(u.problems_solved, u.solved) desc, u.name asc`;
+
   const whereSql = where.join(' and ');
-  const [countRes, metaRes, rowsRes] = await Promise.all([
+  const [countRes, metaRes, rowsRes, tierRes] = await Promise.all([
     db.query(`select count(*)::int as total from users u where ${whereSql}`, params),
     db.query(
       `select
          count(*)::int as club_total,
+         (select count(distinct s.user_id)::int from sessions s join users a on a.id = s.user_id
+           where not a.system and not a.suspended and a.role <> 'alumni'
+             and s.last_seen_at >= date_trunc('day', now() at time zone '${TZ}') at time zone '${TZ}') as active_today,
          coalesce((select json_agg(s order by s) from (select distinct unnest(skills) as s from users where not system and not suspended and role <> 'alumni') x), '[]'::json) as skills,
          coalesce((select json_agg(b order by b desc) from (select distinct batch as b from users where not system and not suspended and role <> 'alumni' and batch > 0) y), '[]'::json) as batches
        from users where not system and not suspended and role <> 'alumni'`,
@@ -2422,20 +2874,28 @@ export async function listMembers(
          ${face('u')} as avatar_url
        from users u
        where ${whereSql}
-       order by coalesce(u.cf_rating, u.rating) desc, greatest(u.problems_solved, u.solved) desc, u.name asc
+       order by ${order}
        limit $${idx} offset $${idx + 1}`,
       [...params, pageSize, page * pageSize],
+    ),
+    db.query(
+      `select ${tierCase} as tier, count(*)::int as n from users u where ${baseWhereSql} group by 1`,
+      baseParams,
     ),
   ]);
 
   const total = Number(countRes.rows[0]?.total ?? 0);
   const clubTotal = Number(metaRes.rows[0]?.club_total ?? 0);
+  const activeToday = Number(metaRes.rows[0]?.active_today ?? 0);
   const skills = (metaRes.rows[0]?.skills ?? []) as string[];
   const batches = (metaRes.rows[0]?.batches ?? []) as number[];
   const members = rowsRes.rows as MemberSummary[];
   const hasMore = page * pageSize + members.length < total;
+  const rankCounts: Record<string, number> = {};
+  for (const row of tierRes.rows as { tier: number; n: number }[])
+    rankCounts[row.tier < 0 ? UNRATED_RANK.title : RANKS[row.tier]!.title] = row.n;
 
-  return { members, total, clubTotal, hasMore, skills, batches };
+  return { members, total, clubTotal, activeToday, rankCounts, hasMore, skills, batches };
 }
 
 /**
@@ -2469,7 +2929,8 @@ export async function getMemberProfile(
        u.linkedin_url,
        u.experience,
        u.contest_history,
-       u.available_for_questions,
+       (u.available_for_questions and (u.away_until is null or u.away_until <= current_date)) as available_for_questions,
+       to_char(u.away_until, 'YYYY-MM-DD') as away_until,
        u.location,
        u.vjudge_handle,
        u.created_at as joined,
@@ -2528,7 +2989,8 @@ export async function getMemberProfile(
       : Promise.resolve({ rows: [] }),
     row.is_alumni
       ? db.query(
-          `select id, alumni_id, company, role, coalesce(title, role) as title, vacancies, location, job_type, experience, salary, description, responsibilities, requirements, to_char(deadline, 'YYYY-MM-DD') as deadline, company_logo_url, url, source, fetched_at, created_at
+          `select id, alumni_id, company, role, coalesce(title, role) as title, vacancies, location, job_type, experience, salary, description, responsibilities, requirements, to_char(deadline, 'YYYY-MM-DD') as deadline, company_logo_url, url, source, fetched_at, created_at,
+             closed_at is not null as closed
            from alumni_jobs
            where alumni_id = $1 and source = 'manual'
            order by created_at desc`,
@@ -2586,6 +3048,7 @@ export async function getMemberProfile(
 
   if (profile.is_alumni) {
     profile.available_for_questions = Boolean(row.available_for_questions ?? true);
+    profile.away_until = row.away_until ?? null;
     profile.interview_prep = prepRes.rows as { id: number; title: string; created_at: string }[];
     profile.interview_tips = tipsRes.rows as InterviewTip[];
     profile.blogs = blogsRes.rows.map((b: any) => ({
@@ -2841,7 +3304,9 @@ export async function listAlumni(
   }
 
   if (input.availableOnly) {
-    conditions.push(`u.available_for_questions = true`);
+    conditions.push(
+      `(u.available_for_questions and (u.away_until is null or u.away_until <= current_date))`,
+    );
   }
 
   const whereSql = conditions.join(' and ');
@@ -2869,11 +3334,11 @@ export async function listAlumni(
        u.skills,
        ${face('u')} as avatar_url,
        u.location,
-       u.available_for_questions,
+       (u.available_for_questions and (u.away_until is null or u.away_until <= current_date)) as available_for_questions,
        exists (select 1 from alumni_saves s where s.user_id = $${viewerParamIdx} and s.alumni_id = u.id) as "isSaved"
      from users u
      where ${whereSql}
-     order by (u.id = $${viewerParamIdx}) desc, u.available_for_questions desc, u.rating desc, u.id asc
+     order by (u.id = $${viewerParamIdx}) desc, (u.available_for_questions and (u.away_until is null or u.away_until <= current_date)) desc, u.rating desc, u.id asc
      limit $${limitParamIdx} offset $${offsetParamIdx}`,
     queryParams,
   );
@@ -2921,13 +3386,22 @@ export async function listAlumniJobs(
     src?: string;
     source?: string;
     offset?: number;
+    /** One job by id (a shared link), under the same visibility rules as the list. */
+    id?: number;
   } = {},
 ): Promise<{ jobs: AlumniJob[]; total: number }> {
   const conditions: string[] = [
     `(j.source = 'manual' or j.fetched_at > now() - interval '30 days')`,
+    `j.closed_at is null`,
   ];
   const params: unknown[] = [viewerId];
   let pIdx = 2;
+
+  if (Number.isSafeInteger(input.id)) {
+    conditions.push(`j.id = $${pIdx}`);
+    params.push(input.id);
+    pIdx++;
+  }
 
   const src = input.src || input.source;
   if (src === 'manual' || src === 'fetched') {
@@ -3020,10 +3494,9 @@ export async function listInterviewRoadmaps(
          (select count(*)::int from interview_topics t where t.roadmap_id = r.id) as "topicCount",
          (select count(*)::int from interview_problems p
           join interview_topics t on t.id = p.topic_id where t.roadmap_id = r.id) as "totalCount",
-         (select count(*)::int from interview_user_progress up
-          join interview_problems p on p.id = up.problem_id
+         (select count(*)::int from interview_problems p
           join interview_topics t on t.id = p.topic_id
-          where t.roadmap_id = r.id and up.user_id = $1) as "solvedCount",
+          where t.roadmap_id = r.id and ${IP_SOLVED}) as "solvedCount",
          coalesce((select array_agg(t.name order by t.order_index)
            from interview_topics t where t.roadmap_id = r.id), '{}') as "topicNames"
        from interview_roadmaps r
@@ -3088,9 +3561,8 @@ export async function listInterviewTopics(
       `select t.id, t.name, t.description, t.link, t.created_by, t.order_index, t.created_at,
          t.roadmap_id, t.parent_id, t.x, t.y,
          (select count(*)::int from interview_problems p where p.topic_id = t.id) as "totalCount",
-         (select count(*)::int from interview_user_progress up
-          join interview_problems p on p.id = up.problem_id
-          where p.topic_id = t.id and up.user_id = $1) as "solvedCount",
+         (select count(*)::int from interview_problems p
+          where p.topic_id = t.id and ${IP_SOLVED}) as "solvedCount",
          coalesce((select array_agg(p.title order by p.id)
            from interview_problems p where p.topic_id = t.id), '{}') as "problemTitles"
        from interview_topics t
@@ -3120,9 +3592,8 @@ export async function getInterviewTopicDetail(
     await db.query(
       `select t.id, t.name, t.description, t.link, t.created_by, t.order_index, t.created_at,
          (select count(*)::int from interview_problems p where p.topic_id = t.id) as "totalCount",
-         (select count(*)::int from interview_user_progress up
-          join interview_problems p on p.id = up.problem_id
-          where p.topic_id = t.id and up.user_id = $1) as "solvedCount"
+         (select count(*)::int from interview_problems p
+          where p.topic_id = t.id and ${IP_SOLVED}) as "solvedCount"
        from interview_topics t
        where t.id = $2`,
       [viewerId, topicId],
@@ -3132,8 +3603,8 @@ export async function getInterviewTopicDetail(
 
   const [problemsRes, tipsRes] = await Promise.all([
     db.query(
-      `select p.id, p.topic_id, p.title, p.url, p.difficulty, p.meta, p.created_by, p.created_at,
-         exists (select 1 from interview_user_progress up where up.problem_id = p.id and up.user_id = $1) as solved
+      `select p.id, p.topic_id, p.title, p.url, p.difficulty, p.meta, p.created_by, p.created_at, p.cf_id,
+         ${IP_SOLVED} as solved, ${IP_SYNCED} as synced
        from interview_problems p
        where p.topic_id = $2
        order by p.id asc`,
@@ -3225,10 +3696,13 @@ export async function listBlogPosts(
   }
 
   const whereSql = conditions.length ? conditions.join(' and ') : '1=1';
+  // "best" (the default): reads and freshness balanced like the feed; ten reads count as one point of engagement.
   const sortSql =
     input.sort === 'oldest'
       ? `coalesce(b.published_at, b.created_at) asc, b.id asc`
-      : `coalesce(b.published_at, b.created_at) desc, b.id desc`;
+      : input.sort === 'newest' || input.sort === 'latest'
+        ? `coalesce(b.published_at, b.created_at) desc, b.id desc`
+        : `${bestRank('(1 + b.views / 10.0)', 'coalesce(b.published_at, b.created_at)')} desc, b.id desc`;
 
   const countRow = (
     await db.query(
@@ -3242,7 +3716,6 @@ export async function listBlogPosts(
   const rows = (
     await db.query(
       `select b.id, b.author_id, b.slug, b.title, b.subtitle, b.excerpt, left(b.body_md, 400) as body_md,
-         array_length(regexp_split_to_array(btrim(b.body_md), '\\s+'), 1) as words,
          b.cover_url, b.tags, b.status, b.published_at, b.views, b.created_at, b.updated_at,
          u.name as author_name,
          coalesce(nullif(u.cf_handle, ''), u.handle) as author_handle,
@@ -3267,12 +3740,21 @@ export async function listBlogPosts(
     )
   ).rows;
   const tags = tagRows.map((r) => String(r.tag)).filter(Boolean);
+  // Counted for this page only: in the list query PostgreSQL split every post's body before the limit (0.8 s).
+  const words = new Map(
+    (
+      await db.query(
+        `select id, array_length(regexp_split_to_array(btrim(body_md), '\\s+'), 1) words from blog_posts where id = any($1)`,
+        [rows.map((r) => r.id)],
+      )
+    ).rows.map((r: { id: number; words: number | null }) => [r.id, r.words]),
+  );
 
   // A list carries the first 400 characters of each post (cards show an excerpt); getBlogPost has the whole post.
-  const posts = rows.map(({ words, ...r }) => ({
+  const posts = rows.map((r) => ({
     ...r,
     tags: Array.isArray(r.tags) ? r.tags : [],
-    read_time_min: Math.max(1, Math.round((words ?? 0) / 200)),
+    read_time_min: Math.max(1, Math.round((words.get(r.id) ?? 0) / 200)),
   })) as BlogPost[];
 
   return { posts, total, tags };
@@ -3398,21 +3880,31 @@ export async function avatar(db: Db, id: string, v: string) {
  * search over who and what. `counts` are per section for the whole log.
  */
 export async function auditQuery(db: Db, userId: string, b: In): Promise<AuditPage> {
-  const u = (await db.query(`select ${ROLES} from users where id = $1 and not suspended`, [userId]))
-    .rows[0];
+  const u = (
+    await db.query(`select role, ${ROLES} from users where id = $1 and not suspended`, [userId])
+  ).rows[0];
   need(u && can(u.roles, 'audit.view'), 'Your role cannot read the audit log.');
+  // Emails are shown to, and searchable by, the Super Admin and the President only.
+  const sa = u.role === 'super_admin' || u.role === 'president';
   const area = (AUDIT_AREAS as readonly string[]).includes(String(b.area)) ? String(b.area) : null;
   const q = typeof b.q === 'string' ? b.q.trim().slice(0, 80) : '';
   const before = /^\d{1,18}$/.test(String(b.before ?? '')) ? String(b.before) : null;
+  // Accounts by id: everyone who holds a post (the screen filters by post). Matched on email, which is unique.
+  const who = (Array.isArray(b.who) ? b.who : [])
+    .filter((x): x is string => typeof x === 'string' && x.length <= 80)
+    .slice(0, 500);
+  // An export takes every match at once; the screen pages by 100.
+  const limit = b.export === true ? 20000 : 100;
   // Ordered by the number: the text id would sort '99' above '147'.
   const rows = (
     await db.query(
-      `select x.id::text as id, x.at, x.who, x.what, coalesce(x.area, 'Other') as area from audit x
+      `select x.id::text as id, x.at, x.who, x.email, x.what, coalesce(x.area, 'Other') as area from audit x
        where ($1::text is null or coalesce(x.area, 'Other') = $1)
-         and ($2 = '' or x.who ilike $3 or x.what ilike $3)
+         and ($2 = '' or x.who ilike $3 or x.what ilike $3 or ($7 and x.email ilike $3))
          and ($4::bigint is null or x.id < $4)
-       order by x.id desc limit 101`,
-      [area, q, `%${q.replace(/[\\%_]/g, '\\$&')}%`, before],
+         and (cardinality($5::text[]) = 0 or x.email in (select email from users where id = any($5)))
+       order by x.id desc limit $6`,
+      [area, q, `%${q.replace(/[\\%_]/g, '\\$&')}%`, before, who, limit + 1, sa],
     )
   ).rows as AuditEntry[];
   const counts = Object.fromEntries(
@@ -3420,5 +3912,18 @@ export async function auditQuery(db: Db, userId: string, b: In): Promise<AuditPa
       await db.query(`select coalesce(area, 'Other') a, count(*)::int n from audit group by 1`)
     ).rows.map((r: { a: string; n: number }) => [r.a, r.n]),
   );
-  return { rows: rows.slice(0, 100), counts, more: rows.length > 100 };
+  // Everyone with an entry, by account, with the role and post they hold today.
+  const actors = (
+    await db.query(
+      `select u.id, u.name, u.role, u.post from users u
+         join (select email, max(id) m from audit where email is not null group by email) a on a.email = u.email
+       order by a.m desc limit 200`,
+    )
+  ).rows as AuditPage['actors'];
+  return {
+    rows: rows.slice(0, limit).map((r) => (sa ? r : { ...r, email: null })),
+    counts,
+    actors,
+    more: rows.length > limit,
+  };
 }

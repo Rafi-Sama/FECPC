@@ -69,6 +69,25 @@ export const postName: Record<Post, string> = {
   member: 'Member',
 };
 
+/** A post in a few letters, for tight spots such as a person picker. */
+export const postShort: Record<Post, string> = {
+  vice_president: 'VP',
+  general_secretary: 'GS',
+  joint_secretary: 'JS',
+  organizing_secretary: 'Org Sec',
+  joint_organizing_secretary: 'Jt Org Sec',
+  office_secretary: 'Office Sec',
+  joint_office_secretary: 'Jt Office Sec',
+  treasurer: 'Treasurer',
+  joint_treasurer: 'Jt Treasurer',
+  press_secretary: 'Press Sec',
+  joint_press_secretary: 'Jt Press Sec',
+  contest_secretary: 'Contest Sec',
+  joint_contest_secretary: 'Jt Contest Sec',
+  executive_member: 'EM',
+  member: 'Member',
+};
+
 /** Roles a post may grant. Never President or Super Admin, so assigning a post can never outrank the assigner. */
 export const postableRoles = roles.filter((r) => r !== 'president' && r !== 'super_admin');
 

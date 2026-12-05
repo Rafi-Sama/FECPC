@@ -1,0 +1,249 @@
+/* Entrances start at opacity 0.01, not 0: the same look, but Chrome counts the element as painted from the first
+ frame, so staggered cards do not push Largest Contentful Paint past hydration. */
+/* Arena: values from the Arena design mockup. Buttons (.btn) keep the theme's own click effect.
+   Pixel text is never below 14px (the mockup's 12–13px pixel labels are raised to 14px). */
+.main:has(.arena) {
+  background: #0e0a1f;
+}
+
+.arena {
+  --a-bg: #0e0a1f;
+  --a-panel: #16102e;
+  --a-line: #3c2c78;
+  --a-ink: #efeaff;
+  --a-mute: #a79bd6;
+  --a-gold: #ffd23f;
+  --a-pink: #ff4f8b;
+  --a-cyan: #38e1f0;
+  --a-green: #5cf08a;
+  --a-dash: #2a1f55;
+  color: var(--a-ink);
+  font-family: var(--sans), system-ui, sans-serif;
+}
+
+.arena .a-px {
+  font-family: var(--silk), monospace;
+  font-weight: 400;
+}
+
+.arena .a-mono {
+  font-family: var(--mono), ui-monospace, monospace;
+}
+
+.arena .a-lbl {
+  font-family: var(--mono), ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--a-mute);
+}
+
+.arena .a-mute {
+  color: var(--a-mute);
+}
+
+.arena .a-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.arena a.a-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* the theme's buttons wrap instead of spilling past their box (long states like "Codeforces is slow · retry") */
+.arena .btn {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+  padding-block: 6px;
+  max-width: 100%;
+}
+
+.arena .a-tab {
+  height: 40px;
+  padding: 0 16px;
+  font:
+    400 14px var(--silk),
+    monospace;
+  background: transparent;
+  color: var(--a-mute);
+  border: 2px solid var(--a-line);
+  cursor: pointer;
+  transition: transform 0.08s steps(2);
+  text-decoration: none;
+  display: inline-grid;
+  place-items: center;
+}
+
+.arena .a-tab:hover {
+  color: var(--a-ink);
+  transform: translateY(-2px);
+}
+
+.arena .a-tab.on {
+  background: var(--a-gold);
+  color: #0e0a1f;
+  border-color: var(--a-gold);
+  box-shadow: 0 4px 0 #a8851b;
+}
+
+.arena .a-tab:focus-visible,
+.arena .a-x:focus-visible {
+  outline: 2px solid var(--a-cyan);
+  outline-offset: 2px;
+}
+
+/* boxes */
+.arena .a-box {
+  background: var(--a-panel);
+  border: 2px solid var(--a-line);
+  box-shadow: 4px 4px 0 #07050f;
+  min-width: 0;
+}
+
+.arena .a-hd {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+}
+
+.arena .a-row {
+  border-top: 2px dashed var(--a-dash);
+}
+
+.arena .a-empty {
+  margin: 0;
+  padding: 18px 20px;
+  font-size: 13.5px;
+  color: var(--a-mute);
+}
+
+.arena .a-x {
+  height: 26px;
+  padding: 0 8px;
+  font:
+    400 14px var(--silk),
+    monospace;
+  background: transparent;
+  color: var(--a-ink);
+  border: 2px solid var(--a-line);
+  cursor: pointer;
+}
+
+.arena .a-crisp {
+  shape-rendering: crispEdges;
+}
+
+/* daily */
+.arena .a-g3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+@keyframes a-hover {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes a-die {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+    filter: none;
+  }
+  40% {
+    transform: scale(1.3);
+    filter: brightness(3);
+  }
+  100% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes a-boom {
+  from {
+    opacity: 0.01;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes a-shake {
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes a-up {
+  from {
+    opacity: 0.01;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes a-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes a-slot {
+  from {
+    transform: scale(0.8);
+    opacity: 0.01;
+  }
+}
+
+@keyframes a-shine {
+  50% {
+    box-shadow:
+      0 0 0 3px #0e0a1f,
+      0 0 0 5px currentColor;
+  }
+}
+
+.arena .a-g3.stats {
+  gap: 12px;
+  margin-bottom: 0;
+}
+
+@media (max-width: 900px) {
+  .arena .a-g3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .arena .a-g3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arena .a-g3.stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arena *,
+  .arena *::before,
+  .arena *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

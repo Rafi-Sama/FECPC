@@ -1,0 +1,52 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .mf-view {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid color-mix(in srgb, var(--hi) 22%, transparent);
+  }
+
+  .mf-view button:hover {
+    color: var(--hi);
+  }
+
+  .mf-view button[aria-pressed='true'] {
+    background: var(--hi);
+    color: var(--panel);
+  }
+
+  .mf-list > li {
+    padding: 0;
+    animation: member-in 0.35s ease-out backwards;
+    animation-delay: calc(var(--i, 0) * 30ms);
+  }
+
+  .mf-shown {
+    font:
+      12px var(--mono),
+      monospace;
+    color: var(--dim);
+  }
+
+  .mf-list__num {
+    font-family: var(--mono), monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mf-list button > .mf-list__num:not(.mf-list__hx) {
+    font-weight: 700;
+  }
+
+  @media (max-width: 900px) {
+    .mf-list button {
+      grid-template-columns: 36px minmax(0, 1fr) 60px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mf-list > li {
+      animation: none;
+    }
+  }
+}

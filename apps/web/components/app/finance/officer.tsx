@@ -1,33 +1,30 @@
 'use client';
-// The officer side of Finance: verifying payments, filing and deciding expenses, the club fund.
-// Each tab appears only for roles whose capability allows it; the API enforces every decision again.
+import './finance.styles.css';
+import { useMore } from '@/components/site/More';
+// Finance pieces shared with Run → Treasury: the panel style, CSV export, bill labels, the money-flow chart, the
+// receipt, and a committee member's own expense requests. The officer work itself lives in Treasury.
 import { useEffect } from 'react';
-import { usePrompt, useConfirm } from '@/components/app/shared/PromptDialog';
 import { SaveForm } from '@/components/app/SaveBar';
-import { Bars } from '@/components/app/Charts';
 import QR from '@/components/app/QR';
 import { useStore } from '@/components/app/Store';
 import { APPROVAL_THRESHOLD } from '@fecpc/content/member-area';
 import { fmtDate } from '@fecpc/content/site';
-import { can, canFully, isCommittee, type Who } from '@fecpc/contracts';
+import { can, isCommittee, type Expense, type Who } from '@fecpc/contracts';
 
 const tk = (n: number) => '৳' + Math.round(Math.abs(n)).toLocaleString('en-US');
 const css = (o: Record<string, string | number>) => o as React.CSSProperties;
+/** A Finance section: a bordered panel with a small uppercase header row. */
+export const financePanel =
+  '[background:var(--panel)] [border:1px_solid_var(--line)] p-6 min-w-0 t-b:[border:2px_solid_var(--ink)] t-b:[background:var(--panel)] [&>header]:flex [&>header]:justify-between [&>header]:gap-3 [&>header]:items-center [&>header]:pb-3 [&>header]:[border-bottom:1px_solid_var(--line)] [&>header]:mb-2 [&>header]:[font:11px_var(--f-label)] [&>header]:tracking-[0.06em] [&>header]:uppercase [&>header]:text-hi [&>header_small]:[color:var(--dim)] max-[640px]:p-4 max-[640px]:[&>header]:flex-col max-[640px]:[&>header]:items-start max-[640px]:[&>header]:gap-1';
 
-/** The officer tabs this role may open, in display order. */
+/** Finance keeps one officer tab: a committee member's own expense requests, for those who cannot open Treasury. */
 export function officerTabs(role: Who): string[] {
-  const verify = can(role, 'payments.verify'),
-    approve = can(role, 'expense.approve');
-  return [
-    ...(verify ? ['Payments'] : []),
-    ...(isCommittee(role) ? ['My requests'] : []),
-    ...(approve ? ['Expenses'] : []),
-    ...(verify || approve ? ['Club fund'] : []),
-  ];
+  const treasury = can(role, 'payments.verify') || can(role, 'expense.approve');
+  return isCommittee(role) && !treasury ? ['My requests'] : [];
 }
 
 // For reconciling against wallet statements. A leading = + - @ would run as a formula in a spreadsheet.
-function download(name: string, rows: unknown[][]) {
+export function download(name: string, rows: unknown[][]) {
   const cell = (v: unknown) => {
     const t = String(v ?? '');
     return `"${(/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replaceAll('"', '""')}"`;
@@ -42,432 +39,184 @@ function download(name: string, rows: unknown[][]) {
 }
 
 export function OfficerPanel({ tab }: { tab: string }) {
-  if (tab === 'Payments') return <Payments />;
-  if (tab === 'My requests') return <MyRequests />;
-  if (tab === 'Expenses') return <Expenses />;
-  if (tab === 'Club fund') return <ClubFund />;
-  return null;
+  return tab === 'My requests' ? <MyRequests /> : null;
 }
 
-function Payments() {
-  const sure = useConfirm();
-  const { s, act, office } = useStore();
-  const ask = usePrompt();
-  const queue = office.queue ?? [];
-  const reject = async (id: string) => {
-    const reason = await ask({
-      title: 'Reject payment',
-      label: 'Why is it rejected? The member is shown this.',
-      minLength: 3,
-      confirmLabel: 'Reject payment',
-      danger: true,
-    });
-    if (reason) act('decide', { kind: 'payment', id, to: 'rejected', reason });
-  };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** `TERM-2026-11` → "Nov ’26"; post dues say so. */
+export const billLabel = (id: string) => {
+  const [kind, y, m] = id.split('-');
+  return `${kind === 'POST' ? 'Post · ' : ''}${MON[Number(m) - 1]} ’${y!.slice(2)}`;
+};
+type Tone = 'ok' | 'pending' | 'rejected' | 'due' | '';
+/** A status as a word plus its tone colour. */
+const Tag = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => (
+  <span className={`finance-tag ${tone}`}>
+    <i aria-hidden />
+    {children}
+  </span>
+);
+
+/** Filed when, decided by whom and when: the request's history in one line. */
+function ExpenseHistory({ x }: { x: Expense }) {
+  if (!x.at) return null;
   return (
-    <div className="stack">
-      {queue.length === 0 ? (
-        <p className="body">No payments have been submitted yet.</p>
-      ) : (
-        <button
-          className="btn xs line"
-          style={{ alignSelf: 'flex-end' }}
-          onClick={() =>
-            download('payments.csv', [
-              ['id', 'member', 'for', 'amount', 'via', 'trx', 'sender', 'status', 'submitted'],
-              ...queue.map((q) => [
-                q.id,
-                q.name,
-                q.label,
-                q.amount,
-                q.via,
-                q.trx,
-                q.sender,
-                q.status,
-                q.at,
-              ]),
-            ])
-          }
-        >
-          Export CSV
-        </button>
-      )}
-      <div className="scroll-x">
-        <table className="tbl cards">
-          <thead>
-            <tr>
-              <th>Payment</th>
-              <th>Member</th>
-              <th>Submitted</th>
-              <th>Via · Trx ID · Sender</th>
-              <th className="r">Amount</th>
-              <th className="r">Decision</th>
-            </tr>
-          </thead>
-          <tbody>
-            {queue.map((q) => {
-              const st = s.queue[q.id] === 'pending' ? '' : s.queue[q.id];
-              return (
-                <tr key={q.id}>
-                  <td className="mono">{q.id}</td>
-                  <td>
-                    <strong>{q.name}</strong>
-                    <br />
-                    <span className="label">{q.label}</span>
-                  </td>
-                  <td className="label">
-                    {new Date(q.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                  </td>
-                  <td className="mono">
-                    {q.via} · {q.trx} · {q.sender}
-                  </td>
-                  <td className="r mono">{tk(q.amount)}</td>
-                  <td className="r">
-                    {st ? (
-                      <span className={`pill ${st === 'verified' ? 'ok' : 'bad'}`}>{st}</span>
-                    ) : q.mine ? (
-                      <span className="pill">yours · needs another verifier</span>
-                    ) : canFully(s.roles, 'payments.verify') ? (
-                      <span
-                        className="row"
-                        style={css({
-                          '--g': '6px',
-                          justifyContent: 'flex-end',
-                          flexWrap: 'nowrap',
-                        })}
-                      >
-                        <button
-                          className="btn xs"
-                          onClick={async () =>
-                            (await sure(
-                              `Verify ${q.id}: ${tk(q.amount)} from ${q.name}? Check it against the wallet statement first.`,
-                            )) && act('decide', { kind: 'payment', id: q.id, to: 'verified' })
-                          }
-                        >
-                          Verify
-                        </button>
-                        <button className="btn xs line" onClick={() => reject(q.id)}>
-                          Reject
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="pill">pending</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <span className="block finance-mono text-mut mt-0.5">
+      Filed {fmtDate(x.at.slice(0, 10))}
+      {x.decidedAt && x.decidedBy
+        ? ` · ${x.status} by ${x.decidedBy} on ${fmtDate(x.decidedAt.slice(0, 10))}`
+        : ''}
+    </span>
   );
+}
+
+/** An expense's state as a tag. */
+function ExpenseTag({ status }: { status: string }) {
+  if (status === 'approved') return <Tag tone="ok">Approved</Tag>;
+  if (status === 'rejected') return <Tag tone="rejected">Rejected</Tag>;
+  if (status === 'sent to President') return <Tag tone="pending">Needs a second officer</Tag>;
+  return <Tag tone="pending">Waiting</Tag>;
 }
 
 function MyRequests() {
   const { act, myExpenses } = useStore();
+  const [mineShown, mineMore] = useMore(myExpenses, 20);
   return (
     <div className="stack">
-      <SaveForm
-        className="panel grid"
-        style={css({ '--min': '200px', '--g': '12px', alignItems: 'end' })}
-        label="Expense request not filed"
-        saveLabel="Request expense"
-        onSubmit={async (e) => {
-          const f = e.currentTarget,
-            d = new FormData(f);
-          const ok = await act('expense', {
-            what: String(d.get('what')).trim(),
-            amount: Number(d.get('amount')),
-            event: String(d.get('event')).trim(),
-          });
-          if (ok) f.reset();
-          return ok;
-        }}
-      >
-        <label className="field" style={{ gridColumn: 'span 2' }}>
-          <span className="label">What is it for</span>
-          <input
-            name="what"
-            className="input"
-            required
-            minLength={3}
-            maxLength={140}
-            placeholder="Printed problem sets, 60 copies"
-          />
-        </label>
-        <label className="field">
-          <span className="label">Amount (৳)</span>
-          <input
-            name="amount"
-            className="input mono"
-            type="number"
-            required
-            min={1}
-            max={1000000}
-            step={1}
-          />
-        </label>
-        <label className="field">
-          <span className="label">Event (optional)</span>
-          <input name="event" className="input" maxLength={80} />
-        </label>
-      </SaveForm>
-      {myExpenses.length === 0 ? (
-        <p className="body">You have not filed any expense requests.</p>
-      ) : (
-        <div className="list">
-          {myExpenses.map((x) => (
-            <div key={x.id}>
-              <span className="grow">
-                <strong>{x.what}</strong>
-                <br />
-                <span className="label">
-                  {x.id}
-                  {x.event ? ` · ${x.event}` : ''}
-                </span>
-              </span>
-              <span className="mono" style={{ fontSize: 20 }}>
-                {tk(x.amount)}
-              </span>
-              <span
-                className={`pill ${x.status === 'approved' ? 'ok' : x.status === 'rejected' ? 'bad' : 'warn'}`}
-              >
-                {x.status}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Expenses() {
-  const sure = useConfirm();
-  const { s, me, act, office } = useStore();
-  const expenses = office.expenses ?? [];
-  const approve = can(s.roles, 'expense.approve');
-  return (
-    <div className="stack">
-      <p className="body" style={{ maxWidth: '70ch' }}>
-        Up to {tk(APPROVAL_THRESHOLD)} one officer decides. Above it, one officer passes the request
-        up and a second, with full authority, decides. Nobody decides their own request.
-      </p>
-      {expenses.length === 0 && <p className="body">No expense requests.</p>}
-      <div className="list">
-        {expenses.map((x) => {
-          const big = x.amount > APPROVAL_THRESHOLD,
-            st =
-              x.status === 'pending'
-                ? ''
-                : x.status === 'sent to President' && approve === true
-                  ? ''
-                  : x.status,
-            mine = !big || x.status === 'sent to President';
-          return (
-            <div key={x.id} style={{ flexWrap: 'wrap' }}>
-              <span className="grow">
-                <strong>{x.what}</strong>
-                <br />
-                <span className="label">
-                  {x.id} · requested by {x.name} · {x.event}
-                  {big ? ' · above threshold' : ''}
-                </span>
-              </span>
-              <span className="mono" style={{ fontSize: 20 }}>
-                {tk(x.amount)}
-              </span>
-              {st ? (
-                <span
-                  className={`pill ${st === 'rejected' ? 'bad' : st === 'approved' ? 'ok' : 'warn'}`}
-                >
-                  {st}
-                </span>
-              ) : x.by === me.id ? (
-                <span className="pill">your request</span>
-              ) : mine ? (
-                <>
-                  <button
-                    className="btn xs"
-                    onClick={async () =>
-                      (await sure(`Approve ${x.id}: ${tk(x.amount)} for "${x.what}"?`)) &&
-                      act('decide', { kind: 'expense', id: x.id, to: 'approved' })
-                    }
-                  >
-                    Approve
-                  </button>
-                  <button
-                    className="btn xs line"
-                    onClick={async () =>
-                      (await sure(`Reject ${x.id}? This cannot be undone.`)) &&
-                      act('decide', { kind: 'expense', id: x.id, to: 'rejected' })
-                    }
-                  >
-                    Reject
-                  </button>
-                </>
-              ) : (
-                <button
-                  className="btn xs line"
-                  onClick={() =>
-                    act('decide', { kind: 'expense', id: x.id, to: 'sent to President' })
-                  }
-                >
-                  Pass up for a second decision
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function ClubFund() {
-  const sure = useConfirm();
-  const { s, act, office, fundTotal, term } = useStore();
-  const ask = usePrompt();
-  const edit = canFully(s.roles, 'payments.verify');
-  const { accounts = [], budgets = [], ledger = [] } = office.fund ?? {};
-  return (
-    <div className="bento">
-      <p className="body" style={{ gridColumn: '1 / -1' }} role="note">
-        Verified payments and approved expenses update the balance, ledger and budgets. The opening
-        balance and accounts are sample figures.
-      </p>
-      <section className="panel c4">
-        <p className="label">Balance</p>
-        <p className="big">{tk(fundTotal)}</p>
-        <ul className="list">
-          {accounts.map(([n, v]) => (
-            <li key={n}>
-              <span>{n}</span>
-              <span className="mono">{tk(v)}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="panel c8">
-        <p className="label">Money in, last 6 months (thousand ৳)</p>
-        <Bars data={term.flow.map((m) => Math.round(m.in / 100) / 10)} unit="k" />
-      </section>
-      <section className="panel c6">
-        <p className="label">Event budgets · spent = approved expenses filed under the name</p>
-        {budgets.map((g) => {
-          const hot = g.spent / g.plan >= 0.8;
-          return (
-            <div key={g.id} className="stack" style={css({ '--g': '6px' })}>
-              <div className="row between">
-                <span>{g.name}</span>
-                <span className={`mono ${hot ? 'bad' : ''}`}>
-                  {tk(g.spent)} / {tk(g.plan)}
-                  {hot ? ' · 80% alert' : ''}
-                </span>
-              </div>
-              <div
-                className="meter"
-                style={css({ '--v': `${Math.min(100, (g.spent / g.plan) * 100)}%` })}
-              >
-                <i style={hot ? { background: 'var(--bad)' } : undefined} />
-              </div>
-              {edit && (
-                <span className="row" style={css({ '--g': '6px' })}>
-                  <button
-                    className="btn xs line"
-                    onClick={async () => {
-                      const plan = Number(
-                        await ask({
-                          title: `Plan for ${g.name}`,
-                          label: 'Amount in taka',
-                          initial: String(g.plan),
-                          numeric: true,
-                          confirmLabel: 'Save plan',
-                        }),
-                      );
-                      if (plan > 0) act('saveBudget', { id: g.id, name: g.name, plan });
-                    }}
-                  >
-                    Edit plan
-                  </button>
-                  <button
-                    className="btn xs line danger"
-                    onClick={async () =>
-                      (await sure(`Delete the ${g.name} budget?`)) &&
-                      act('deleteBudget', { id: g.id })
-                    }
-                  >
-                    Delete
-                  </button>
-                </span>
-              )}
-            </div>
-          );
-        })}
-        {edit && (
-          <SaveForm
-            className="row"
-            style={css({ '--g': '8px' })}
-            label="Budget not added"
-            saveLabel="Add budget"
-            onSubmit={async (e) => {
-              const f = e.currentTarget,
-                d = new FormData(f);
-              const ok = await act('saveBudget', {
-                name: String(d.get('name')).trim(),
-                plan: Number(d.get('plan')),
-              });
-              if (ok) f.reset();
-              return ok;
-            }}
-          >
+      <section className={financePanel}>
+        <header>
+          <span>New expense request</span>
+          <small>up to {tk(APPROVAL_THRESHOLD)}: one officer decides · above: two</small>
+        </header>
+        <SaveForm
+          className="grid mt-3"
+          style={css({ '--min': '180px', '--g': '12px', alignItems: 'end' })}
+          label="Expense request not filed"
+          saveLabel="Request expense"
+          onSubmit={async (e) => {
+            const f = e.currentTarget,
+              d = new FormData(f);
+            const ok = await act('expense', {
+              what: String(d.get('what')).trim(),
+              amount: Number(d.get('amount')),
+              event: String(d.get('event')).trim(),
+            });
+            if (ok) f.reset();
+            return ok;
+          }}
+        >
+          <label className="field col-span-full">
+            <span className="label">What is it for</span>
             <input
-              name="name"
+              name="what"
               className="input"
-              style={{ flex: '1 1 160px' }}
-              placeholder="Event name"
-              aria-label="Budget name"
               required
               minLength={3}
-              maxLength={80}
+              maxLength={140}
+              placeholder="Printed problem sets, 60 copies"
             />
+          </label>
+          <label className="field">
+            <span className="label">Amount (৳)</span>
             <input
-              name="plan"
+              name="amount"
+              className="input mono"
               type="number"
-              min={1}
-              max={10000000}
-              step={1}
-              className="input sm"
-              placeholder="Plan ৳"
-              aria-label="Plan in taka"
+              inputMode="numeric"
               required
+              min={1}
+              max={1000000}
+              step={1}
             />
-          </SaveForm>
-        )}
+          </label>
+          <label className="field">
+            <span className="label">Event (optional)</span>
+            <input name="event" className="input" maxLength={80} placeholder="Winter Hack Night" />
+          </label>
+          <div>
+            <button type="submit" className="btn sm">
+              Request expense
+            </button>
+          </div>
+        </SaveForm>
       </section>
-      <section className="panel c6">
-        <p className="label">Ledger</p>
-        <div className="scroll-x">
-          <table className="tbl">
+      <section className={financePanel}>
+        <header>
+          <span>Your requests</span>
+          <small>{myExpenses.length} filed</small>
+        </header>
+        {myExpenses.length === 0 ? (
+          <p className="py-10 text-center text-mut">You have not filed any expense requests.</p>
+        ) : (
+          <table className="finance-table fin-rows w-full border-collapse">
+            <thead>
+              <tr>
+                <th>Request</th>
+                <th className="right">Amount</th>
+                <th className="right">Status</th>
+              </tr>
+            </thead>
             <tbody>
-              {ledger.map((l) => (
-                <tr key={l.what}>
-                  <td className="label">{fmtDate(l.date)}</td>
-                  <td>{l.what}</td>
-                  <td className="r mono">
-                    <span className={l.amt < 0 ? 'bad' : 'ok'}>
-                      {l.amt < 0 ? '−' : '+'}
-                      {tk(l.amt)}
+              {mineShown.map((x) => (
+                <tr key={x.id}>
+                  <td className="main">
+                    <strong>{x.what}</strong>
+                    <span className="block finance-mono text-mut">
+                      {x.id}
+                      {x.event ? ` · ${x.event}` : ''}
                     </span>
+                    <ExpenseHistory x={x} />
+                  </td>
+                  <td className="amt right num">{tk(x.amount)}</td>
+                  <td className="act right">
+                    <ExpenseTag status={x.status} />
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        )}
+        {mineMore}
       </section>
     </div>
+  );
+}
+
+/** Money in and out per month, as paired bars with month labels and a legend. */
+export function FlowChart({ flow }: { flow: { month: string; in: number; out: number }[] }) {
+  const max = Math.max(1, ...flow.flatMap((m) => [m.in, m.out]));
+  return (
+    <>
+      <div className="px-2 pt-5 pb-0 flex h-55 gap-7 max-[640px]:gap-3 items-end border-b border-b-line2">
+        {flow.map((m, i) => (
+          <div
+            style={{ '--d': `${i * 0.08}s` } as React.CSSProperties}
+            className="flex flex-1 flex-col justify-end h-full min-w-0 gap-2.5 text-center [&>div]:flex [&>div]:h-full [&>div]:items-end [&>div]:justify-center [&>div]:gap-1.5 [&_i]:block [&_i]:w-[min(46px,40%)] [&_i]:min-h-[3px] [&_i]:[background:var(--acc)] [&_i.out]:[background:var(--ink)] [&_small]:[font:11px_var(--f-label)] [&_small]:text-dim"
+            key={m.month}
+          >
+            <div>
+              <i style={{ height: `${(m.in / max) * 100}%` }} title={`In: ${tk(m.in)}`} />
+              <i
+                className="out"
+                style={{ height: `${(m.out / max) * 100}%` }}
+                title={`Out: ${tk(m.out)}`}
+              />
+            </div>
+            <small>{fmtDate(m.month + '-01', { month: 'short' })}</small>
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-4.5 mt-3.5 text-[12px] [&_span]:inline-flex [&_span]:gap-2 [&_span]:items-center [&_i]:w-3 [&_i]:h-3 [&_i]:bg-acc [&_span:last-child_i]:bg-ink">
+        <span>
+          <i />
+          Money in
+        </span>
+        <span>
+          <i />
+          Money out
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -500,7 +249,7 @@ export function Receipt({
   }, [onClose]);
   return (
     <div
-      className="finance-overlay receipt-modal"
+      className="fixed inset-0 z-50 flex justify-center [align-items:safe_center] overflow-y-auto p-[4vh_20px] [background:rgba(0,0,0,0.62)] [backdrop-filter:blur(2px)] max-[721px]:p-0 receipt-modal print:[body:has(.receipt-modal)_&]:visible print:[body:has(.receipt-modal)_&_*]:visible print:absolute print:inset-[0_auto_auto_0] print:w-full print:block print:p-0 print:[background:none] print:[backdrop-filter:none]"
       role="presentation"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
@@ -511,7 +260,7 @@ export function Receipt({
         aria-labelledby="receipt-title"
       >
         <button
-          className="finance-close no-print"
+          className="absolute z-3 top-3.5 right-3.5 w-[40px] h-[40px] p-0 [border:1px_solid_var(--line2)] [background:var(--panel)] text-[22px] t-b:[border:2px_solid_var(--ink)] no-print"
           type="button"
           onClick={onClose}
           aria-label="Close"
@@ -521,7 +270,7 @@ export function Receipt({
         <div className="row between">
           <div>
             <p className="label">FECPC · Payment receipt</p>
-            <p id="receipt-title" className="mono" style={{ fontSize: 22 }}>
+            <p id="receipt-title" className="mono text-[22px]">
               {id}
             </p>
           </div>

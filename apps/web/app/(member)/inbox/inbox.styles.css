@@ -1,0 +1,305 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .nt-page {
+    --nt-hair: color-mix(in srgb, var(--ink) 18%, var(--panel));
+    --nt-sunk: color-mix(in srgb, var(--ink) 7%, var(--panel));
+  }
+
+  .nt-page [data-tone='urgent'] {
+    --c: var(--tone-urgent);
+    --soft: color-mix(in srgb, var(--tone-urgent) 14%, var(--panel));
+  }
+
+  .nt-page [data-tone='action'] {
+    --c: var(--tone-action);
+    --soft: color-mix(in srgb, var(--tone-action) 14%, var(--panel));
+  }
+
+  .nt-page [data-tone='good'] {
+    --c: var(--tone-good);
+    --soft: color-mix(in srgb, var(--tone-good) 14%, var(--panel));
+  }
+
+  .nt-page [data-tone='info'] {
+    --c: var(--dim);
+    --soft: transparent;
+  }
+
+  .nt-btn,
+  .nt-cta .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    min-height: 0;
+    padding: 0 12px;
+    border: 1.5px solid var(--line2);
+    border-radius: 2px;
+    background: var(--panel);
+    color: var(--ink);
+    font:
+      600 13px var(--sans, 'Space Grotesk'),
+      sans-serif;
+    text-decoration: none;
+    white-space: nowrap;
+    clip-path: none;
+    cursor: pointer;
+    transition:
+      transform 0.12s ease,
+      box-shadow 0.12s ease;
+  }
+
+  .nt-btn:hover,
+  .nt-cta .btn:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 3px 3px 0 var(--line2);
+  }
+
+  .nt-btn:active {
+    transform: none;
+    box-shadow: none;
+  }
+
+  .nt-btn[disabled] {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .nt-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 24px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--nt-hair);
+  }
+
+  .ntab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 4px;
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--dim);
+    font:
+      600 14px var(--sans, 'Space Grotesk'),
+      sans-serif;
+    cursor: pointer;
+    transition:
+      color 0.15s,
+      border-color 0.2s;
+  }
+
+  .ntab:hover,
+  .ntab.on {
+    color: var(--ink);
+  }
+
+  .ntab.on {
+    border-bottom-color: var(--acc);
+  }
+
+  .ntab .n {
+    padding: 1px 6px;
+    background: var(--nt-sunk);
+    color: var(--ink);
+    font:
+      600 11px var(--mono, 'JetBrains Mono'),
+      monospace;
+  }
+
+  .ntab.on .n {
+    background: var(--acc);
+    color: var(--on, #fff);
+  }
+
+  .ntab:focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 2px;
+  }
+
+  .nt-legend {
+    display: flex;
+    gap: 12px;
+    margin-left: auto;
+    padding-bottom: 12px;
+    font:
+      11.5px var(--mono, 'JetBrains Mono'),
+      monospace;
+    color: var(--dim);
+  }
+
+  .nt-legend span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .nt-legend i {
+    width: 8px;
+    height: 8px;
+    background: var(--c);
+  }
+
+  .nt-day {
+    margin: 20px 0 8px;
+    font:
+      11px var(--mono, 'JetBrains Mono'),
+      monospace;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+
+  .nt-box {
+    background: var(--panel);
+    border: 1.5px solid var(--line2);
+  }
+
+  .nt {
+    display: grid;
+    grid-template-columns: 4px 40px minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    padding: 14px 16px 14px 0;
+    border-top: 1px solid var(--nt-hair);
+    transition: background 0.2s;
+    animation: ntIn 0.35s ease-out both;
+  }
+
+  .nt:first-child {
+    border-top: 0;
+  }
+
+  .nt:hover {
+    background: var(--nt-sunk);
+  }
+
+  .nt-bar {
+    align-self: stretch;
+    background: var(--c);
+  }
+
+  .nt-ico {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1.5px solid currentColor;
+    color: var(--c);
+    background: var(--soft);
+  }
+
+  .nt.urgent .nt-ico {
+    animation: ntUrgent 1.2s ease-in-out infinite;
+  }
+
+  .nt-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .udot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--acc);
+    animation: udot 2s ease-in-out infinite;
+  }
+
+  .ntitle {
+    color: var(--ink);
+    font:
+      400 15px var(--sans, 'Space Grotesk'),
+      sans-serif;
+    text-decoration: none;
+  }
+
+  .ntitle[data-unread] {
+    font-weight: 600;
+  }
+
+  .ntitle:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .nt-meta {
+    margin-top: 3px;
+    font:
+      12px var(--mono, 'JetBrains Mono'),
+      monospace;
+    color: var(--dim);
+  }
+
+  .nt-meta b {
+    color: var(--c);
+    font-weight: 600;
+  }
+
+  .nt-cta {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .nt-clear {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    padding: 48px 24px;
+    text-align: center;
+    background: var(--panel);
+    border: 1px solid var(--nt-hair);
+  }
+
+  .nt-clear p {
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .nt-clear circle {
+    stroke-dasharray: 160;
+    animation: ntRing 1s ease-out both;
+  }
+
+  .nt-clear path {
+    stroke-dasharray: 30;
+    animation: ntTick 0.5s ease-out 0.7s both;
+  }
+
+  @media (max-width: 640px) {
+    .nt {
+      grid-template-columns: 4px 40px minmax(0, 1fr);
+    }
+    .nt-cta {
+      grid-column: 3;
+    }
+    .nt-tabs {
+      gap: 0 12px;
+    }
+    .ntab {
+      padding: 0;
+    }
+    .nt-legend {
+      margin-left: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nt,
+    .nt-ico,
+    .udot {
+      animation: none !important;
+    }
+  }
+}

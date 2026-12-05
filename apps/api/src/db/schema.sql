@@ -1021,7 +1021,7 @@ CREATE TABLE IF NOT EXISTS documents (
   created_by text REFERENCES users ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
--- 23. Courses and the daily quiz (/app/courses, /app/quiz). Staff with `learning.curate` keep both; five
+-- 23. Courses and the daily quiz (/train/learn/courses, /train/learn/quiz). Staff with `learning.curate` keep both; five
 -- questions a day (Asia/Dhaka date) are picked on the first state load of the day and stay fixed for that day.
 CREATE TABLE IF NOT EXISTS learning_courses (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1113,3 +1113,171 @@ do $$ begin
     alter default privileges in schema public revoke all on functions from anon, authenticated;
   end if;
 end $$;
+
+-- ICPC team invitations, kept after they are answered. `pings` holds the open ones; this is their history.
+create table if not exists icpc_invites (
+  id bigint generated always as identity primary key,
+  from_user text not null references users on delete cascade,
+  to_user text not null references users on delete cascade,
+  status text not null default 'pending' check (status in ('pending','accepted','declined','withdrawn','closed')),
+  at timestamptz not null default now(),
+  decided_at timestamptz
+);
+create index if not exists icpc_invites_to on icpc_invites (to_user, id desc);
+create index if not exists icpc_invites_from on icpc_invites (from_user, id desc);
+
+-- Payment methods are club settings now (kv:wallets): Upay joins the wallets, and each payment records which club
+-- number it was sent to, so the Treasurer checks the right statement.
+alter table payments drop constraint if exists payments_via_check;
+alter table payments add constraint payments_via_check check (via in ('bKash','Nagad','Rocket','Upay'));
+alter table payments add column if not exists paid_to text;
+
+-- XP amounts are a club setting the Super Admin edits (kv:xp, JSON). SQL reads the judge-XP amounts through this,
+-- with the default passed in; the setting is validated before it is written.
+create or replace function xp_rate(k text, d int) returns int language sql stable as $$
+  select coalesce(((select (value #>> '{}')::jsonb from club where key = 'kv:xp') ->> k)::int, d)
+$$;
+-- Each member's XP history: every change to their total, by source, when the server noticed it. The snapshot is the
+-- last breakdown seen ({kind: [count, points]}); a change to it is written as history rows.
+create table if not exists xp_snapshot (
+  user_id text primary key references users on delete cascade,
+  points jsonb not null,
+  at timestamptz not null default now()
+);
+create table if not exists xp_history (
+  id bigint generated always as identity primary key,
+  user_id text not null references users on delete cascade,
+  kind text not null,
+  delta int not null,
+  count int not null default 0,
+  note text check (note in ('start', 'rate')),
+  at timestamptz not null default now()
+);
+create index if not exists xp_history_user on xp_history (user_id, id desc);
+
+-- Sheet suggestions: any member proposes a curated sheet (Codeforces links resolved to problems on send); a holder of
+-- full `sheet.curate` (CP Head, President) publishes it as a curated sheet credited to the suggester, or declines it.
+create table if not exists sheet_suggestions (
+  id serial primary key,
+  by text not null references users on delete cascade,
+  title text not null,
+  why text not null default '',
+  problems jsonb not null default '[]',
+  status text not null default 'pending' check (status in ('pending', 'published', 'declined')),
+  sheet_id int references sheets on delete set null,
+  decided_by text references users on delete set null,
+  at timestamptz not null default now(),
+  decided_at timestamptz
+);
+create index if not exists sheet_suggestions_pending on sheet_suggestions (at) where status = 'pending';
+create index if not exists sheet_suggestions_by on sheet_suggestions (by, at desc);
+
+-- An optional explanation shown with a daily-quiz question once a member has answered it.
+alter table learning_quiz_questions add column if not exists explanation text not null default ''
+  check (char_length(explanation) <= 300);
+
+-- A roadmap problem's Codeforces id (1352C, 1772F1) when its link is a Codeforces problemset or contest problem; null
+-- otherwise. Such a problem also counts as solved when the member's Codeforces sync (cf_solves) has it.
+alter table interview_problems add column if not exists cf_id text generated always as (
+  (regexp_match(url, 'codeforces\.com/(?:problemset/problem|contest)/(\d{1,5})/(?:problem/)?([A-Za-z]\d?)', 'i'))[1]
+  || upper((regexp_match(url, 'codeforces\.com/(?:problemset/problem|contest)/(\d{1,5})/(?:problem/)?([A-Za-z]\d?)', 'i'))[2])
+) stored;
+
+-- Wiki pages live here so the Secretary and President (`wiki.edit`) can change them; `rev` counts saves. Reading a
+-- page is the `wiki:<id>` entry in a member's `done` list (XP, once). The first pages are inserted once.
+create table if not exists wiki_pages (
+  id text primary key check (id ~ '^[a-z0-9-]{2,40}$'),
+  title text not null check (char_length(title) between 2 and 80),
+  cat text not null default 'Club' check (cat in ('Contests', 'Practice', 'Setup', 'Club')),
+  body jsonb not null default '[]',
+  rev int not null default 1,
+  by text references users on delete set null,
+  at timestamptz not null default now()
+);
+insert into wiki_pages (id, title, cat, body, rev) values
+  ('icpc', 'ICPC: rules and registration', 'Contests', '["Teams of three share one computer for five hours and solve 10 to 13 problems.", "Ranking is by problems solved, then by penalty time: minutes to each accepted solution plus 20 for every rejected attempt on it.", "You may bring a printed team notebook of up to 25 pages. No internet, no phones.", "Each student can compete in at most five regionals and two world finals."]', 7),
+  ('setup', 'Setting up your editor and judge', 'Setup', '["Install g++ 13 or newer and compile with: g++ -std=c++20 -O2 -Wall a.cpp", "Create a Codeforces account, then link the handle on your profile so solves sync.", "Use a template with fast I/O: ios::sync_with_stdio(false); cin.tie(nullptr);", "Test with the sample input from a file: ./a.out < in.txt"]', 4),
+  ('upsolve', 'How to upsolve properly', 'Practice', '["Within 48 hours of a contest, attempt every problem you did not solve for 30 more minutes.", "Read hint 1, try again. Read hint 2, try again. Only then read the editorial.", "Write the solution yourself without looking, and get it accepted.", "Add one line to your notes: the idea you were missing."]', 3)
+on conflict (id) do nothing;
+
+-- Any member suggests an edit to a wiki page; a `wiki.edit` holder gives points (merged, XP for the suggester) or
+-- declines it. The reviewer makes the change to the page itself.
+create table if not exists wiki_suggestions (
+  id serial primary key,
+  page text not null references wiki_pages on delete cascade,
+  by text not null references users on delete cascade,
+  kind text not null check (kind in ('Fix', 'Add', 'Out of date')),
+  body text not null check (char_length(body) between 5 and 1000),
+  status text not null default 'pending' check (status in ('pending', 'merged', 'declined')),
+  decided_by text references users on delete set null,
+  at timestamptz not null default now(),
+  decided_at timestamptz
+);
+create index if not exists wiki_suggestions_pending on wiki_suggestions (at) where status = 'pending';
+create index if not exists wiki_suggestions_by on wiki_suggestions (by, at desc);
+
+-- Wiki: pages an editor links from a page ("Related"), and each member's "Was this useful?" vote (+1 or -1).
+alter table wiki_pages add column if not exists related text[] not null default '{}';
+create table if not exists wiki_votes (
+  page text not null references wiki_pages on delete cascade,
+  user_id text not null references users on delete cascade,
+  value smallint not null check (value in (-1, 1)),
+  primary key (page, user_id)
+);
+
+-- Finance → a member's questions to the treasurer: one thread per member. `from_user` is the member or the officer
+-- who replied; `read_at` is when the other side read it.
+create table if not exists finance_messages (
+  id bigint generated always as identity primary key,
+  member text not null references users on delete cascade,
+  from_user text references users on delete set null,
+  body text not null check (length(body) between 1 and 1000),
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index if not exists finance_messages_member on finance_messages (member, id);
+create index if not exists finance_messages_unread on finance_messages (member) where read_at is null;
+-- Workspace (Run → Workspace): task notes, document folders and a shared pin, and since when equipment is out.
+ALTER TABLE committee_tasks ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS folder text NOT NULL DEFAULT 'Events';
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS pinned boolean NOT NULL DEFAULT false;
+ALTER TABLE inventory ADD COLUMN IF NOT EXISTS held_since timestamptz;
+
+-- 28. The audit log keeps the actor's email next to their name: names repeat, emails do not. Entries written
+-- before this get it only where their name matches exactly one account; the rest keep a name alone.
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS email text;
+CREATE INDEX IF NOT EXISTS audit_email ON audit (email, id DESC);
+CREATE OR REPLACE FUNCTION audit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' OR NEW.who IS DISTINCT FROM OLD.who OR NEW.what IS DISTINCT FROM OLD.what
+     OR NEW.at IS DISTINCT FROM OLD.at
+     OR (NEW.area IS DISTINCT FROM OLD.area AND coalesce(OLD.area, 'Other') <> 'Other')
+     OR (NEW.email IS DISTINCT FROM OLD.email AND OLD.email IS NOT NULL) THEN
+    RAISE EXCEPTION 'audit is append-only';
+  END IF;
+  RETURN NEW;
+END $$;
+UPDATE audit x SET email = u.email FROM users u
+ WHERE x.email IS NULL AND u.name = x.who AND u.email IS NOT NULL
+   AND (SELECT count(*) FROM users v WHERE v.name = x.who) = 1;
+
+-- Treasury: the treasurer records dues paid in cash (verified on the spot, no wallet statement).
+alter table payments drop constraint if exists payments_via_check;
+alter table payments add constraint payments_via_check check (via in ('bKash','Nagad','Rocket','Upay','Cash'));
+
+-- Alumni desk: a job closed early leaves the Jobs board; an alumnus away until a date takes no questions until then.
+alter table alumni_jobs add column if not exists closed_at timestamptz;
+alter table users add column if not exists away_until date;
+
+-- Performance audit, December 2026: every member page reads its own payments (all statuses, so the partial
+-- user_id indexes do not serve it), and officer pages read the newest payments and applications pending-first.
+create index if not exists payments_user on payments (user_id);
+create index if not exists payments_queue on payments ((status <> 'pending'), id desc);
+create index if not exists applications_queue on applications ((status <> 'pending'), id desc);
+create index if not exists messages_kind on messages (kind, id desc);
+-- Event lists show each event's first three entrants and its roles.
+create index if not exists event_entries_event on event_entries (event_id, id);
+create index if not exists event_roles_event on event_roles (event_id);
+create index if not exists event_entries_taken on event_entries (event_id) where role_id is null and status in ('pending', 'approved');
+-- Applicant photos are kept only while the application is pending (decideApplication drops them since).
+update applications set photo = null where status <> 'pending' and photo is not null;

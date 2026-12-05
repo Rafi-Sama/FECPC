@@ -1,0 +1,91 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .ms-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .cm-reports {
+    border-top: 4px solid var(--bad);
+  }
+
+  .cm-report {
+    align-items: flex-start;
+  }
+
+  .cm-report .row {
+    align-self: flex-start;
+  }
+
+  .ms-card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ms-card > .label {
+    margin-bottom: 6px;
+  }
+
+  .ms-empty {
+    padding: 6px 0;
+  }
+
+  .ms-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .ms-card > .label + .ms-row {
+    border-top: 0;
+  }
+
+  .ms-row.mine {
+    margin: 6px 0;
+    padding: 10px;
+    border: 1px solid var(--tone-good);
+    background: color-mix(in srgb, var(--tone-good) 12%, var(--panel));
+  }
+
+  .ms-row.mine + .ms-row {
+    border-top: 0;
+  }
+
+  .ms-face {
+    flex: none;
+    display: flex;
+    padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+
+  .ms-face:hover {
+    transform: scale(1.08);
+  }
+
+  .ms-n {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .ms-name {
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ms-name:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}

@@ -4,35 +4,35 @@ export const notifications = [
     id: 'n1',
     cat: 'Finance',
     text: 'Semester subscription of ৳300 is due in 4 days',
-    href: '/app/finance',
+    href: '/club/finance',
     ago: '1h',
   },
   {
     id: 'n2',
     cat: 'Contest',
     text: 'Codeforces round starts tonight at 20:35',
-    href: '/app/contests',
+    href: '/train/contests',
     ago: '2h',
   },
   {
     id: 'n3',
     cat: 'Streak',
     text: 'Your 41-day streak breaks at midnight',
-    href: '/app',
+    href: '/today',
     ago: '3h',
   },
   {
     id: 'n5',
     cat: 'Event',
     text: 'A seat opened: you are off the waitlist for ICPC Mock #3',
-    href: '/app/events',
+    href: '/club/events',
     ago: '1d',
   },
   {
     id: 'n6',
     cat: 'Social',
     text: 'Zahid sent you kudos for your answer on 1352C',
-    href: '/app/community',
+    href: '/club/community',
     ago: '1d',
   },
 ];
@@ -149,45 +149,6 @@ export const interview = [
   ['Dynamic programming', 15, 2],
   ['System design basics', 8, 0],
 ] as const;
-
-export const wiki = [
-  {
-    id: 'icpc',
-    title: 'ICPC: rules and registration',
-    rev: 7,
-    by: 'nadia',
-    body: [
-      'Teams of three share one computer for five hours and solve 10 to 13 problems.',
-      'Ranking is by problems solved, then by penalty time: minutes to each accepted solution plus 20 for every rejected attempt on it.',
-      'You may bring a printed team notebook of up to 25 pages. No internet, no phones.',
-      'Each student can compete in at most five regionals and two world finals.',
-    ],
-  },
-  {
-    id: 'setup',
-    title: 'Setting up your editor and judge',
-    rev: 4,
-    by: 'mehedi',
-    body: [
-      'Install g++ 13 or newer and compile with: g++ -std=c++20 -O2 -Wall a.cpp',
-      'Create a Codeforces account, then link the handle on your profile so solves sync.',
-      'Use a template with fast I/O: ios::sync_with_stdio(false); cin.tie(nullptr);',
-      'Test with the sample input from a file: ./a.out < in.txt',
-    ],
-  },
-  {
-    id: 'upsolve',
-    title: 'How to upsolve properly',
-    rev: 3,
-    by: 'rahim',
-    body: [
-      'Within 48 hours of a contest, attempt every problem you did not solve for 30 more minutes.',
-      'Read hint 1, try again. Read hint 2, try again. Only then read the editorial.',
-      'Write the solution yourself without looking, and get it accepted.',
-      'Add one line to your notes: the idea you were missing.',
-    ],
-  },
-];
 
 export const scoreboard = [
   { team: 'FEC_NullPointers', solved: ['A', 'B', 'C', 'D', 'F', 'H'], pen: 612, frozen: ['G'] },

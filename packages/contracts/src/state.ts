@@ -2,7 +2,7 @@
 import type { Post, Role } from './roles.ts';
 import type { Due } from './dues.ts';
 import type { Applicant, RecruitLink } from './recruit.ts';
-import type { ProfileRequest, ProfileRequestReview } from './profile.ts';
+import type { ProfileHistoryItem, ProfileRequest, ProfileRequestReview } from './profile.ts';
 
 /** A club member as the roster shows them. */
 export type Member = {
@@ -22,6 +22,7 @@ export type Member = {
   helper: number;
 };
 
+export type InboxTone = 'urgent' | 'action' | 'good' | 'info';
 export type Payment = {
   trx: string;
   via: string;
@@ -31,6 +32,8 @@ export type Payment = {
   amount: number;
   label: string;
   at: string;
+  /** When an officer verified or rejected it. */
+  decided_at?: string | null;
   note: string | null;
 };
 export type S = {
@@ -41,6 +44,8 @@ export type S = {
   vjudge: string;
   /** Accepted problems on VJudge outside Codeforces, synced by the server. */
   vjSolved: number;
+  /** When the member last synced Codeforces/VJudge (ISO), or null. */
+  syncedAt: string | null;
   base: { solved: number; done: number };
   solved: string[];
   /** Ticked problems that Codeforces confirmed; only these earn solve XP. */
@@ -55,10 +60,9 @@ export type S = {
   votes: Record<string, string>;
   /** The member's latest payment per invoice. A rejected one stays visible until it is replaced. */
   pay: Record<string, Payment>;
-  /** Officer decisions the role may see: payment queue, expenses, applications. */
+  /** Officer decisions the role may see: payment queue and expenses. */
   queue: Record<string, string>;
   exp: Record<string, string>;
-  apps: Record<string, string>;
   flags: Record<string, boolean>;
   kv: Record<string, string>;
   posts: number;
@@ -69,8 +73,13 @@ export type S = {
   feedUpvotes: number;
   ideasCount: number;
   acceptedInterests: number;
+  wikiMerged: number;
   /** Kudos received anywhere (profile, ideas, milestones); each is XP. */
   kudosReceived: number;
+  /** Days checked in, ever (each is XP). */
+  checkins: number;
+  /** Every kudos this member gave, wherever: profiles, ideas, milestones. */
+  kudosGiven: number;
 };
 /** A member as everyone sees them. `roleKey` and `suspended` are present only for officers who manage accounts. */
 export type Roster = Member & {
@@ -89,6 +98,10 @@ export type Roster = Member & {
   /** Super Admin only. */ email?: string;
   suspended?: boolean;
   /** invited, has not set a password yet */ pending?: boolean;
+  /** Every kudos received: on the profile, ideas and milestones. Absent when none. */
+  kudos?: number;
+  /** Officers only: the last request from any of their sessions (ISO), null when none is live. */
+  seen?: string | null;
 };
 
 export type MemberExperience = {
@@ -131,6 +144,8 @@ export type AlumniJob = {
   source: 'fetched' | 'manual';
   fetched_at: string | null;
   posted_at?: string;
+  /** Closed early by its author: off the Jobs board, still in their listings. */
+  closed?: boolean;
   created_at: string;
   mine?: boolean;
 };
@@ -195,7 +210,12 @@ export type InterviewProblem = {
   meta: Record<string, unknown>;
   created_by: string | null;
   created_at: string;
+  /** Ticked by hand, or accepted on Codeforces for a Codeforces link. */
   solved?: boolean;
+  /** Solved per the member's Codeforces sync: shown as such and cannot be unticked. */
+  synced?: boolean;
+  /** The Codeforces id (1352C) when the link is a Codeforces problem. */
+  cf_id?: string | null;
 };
 
 export type InterviewTip = {
@@ -273,6 +293,8 @@ export type MemberProfile = MemberSummary & {
   phone?: string | null;
   /** Alumni-only payloads */
   available_for_questions?: boolean;
+  /** Alumni away until this day take no questions; questions come back on by themselves. */
+  away_until?: string | null;
   location?: string | null;
   interview_prep?: { id: number; title: string; created_at: string }[];
   interview_tips?: InterviewTip[];
@@ -289,6 +311,10 @@ export type Expense = {
   amount: number;
   event: string;
   status: string;
+  /** When it was filed, and who decided it when. */
+  at?: string;
+  decidedAt?: string | null;
+  decidedBy?: string | null;
 };
 
 export type FeedCategory = 'problem-solving' | 'upsolving' | 'topic';
@@ -367,6 +393,8 @@ export type IdeaSummary = {
   upvotes: number;
   interested_count: number;
   accepted_count: number;
+  /** Up to three accepted members (ids): who is "in" is public; who applied stays with the owner. */
+  accepted_ids?: string[];
   my_interest: 'pending' | 'accepted' | 'declined' | null;
   created_at: string;
   updated_at: string;
@@ -420,11 +448,18 @@ export type Office = {
     label: string;
     amount: number;
     via: string;
+    /** The club number it was sent to (payments since methods became settings). */
+    paidTo?: string | null;
     trx: string;
     sender: string;
     status: string;
     mine: boolean;
     at: string;
+    /** The member who paid, the reason a rejected one was given, and who decided when. */
+    user: string;
+    note: string | null;
+    decidedBy: string | null;
+    decidedAt: string | null;
   }[];
   fund?: {
     accounts: (readonly [string, number])[];
@@ -438,8 +473,14 @@ export type Office = {
     term: { of: number; paid: number; waiting: number; fee: number };
     post: { of: number; paid: number; waiting: number; fee: number };
     gifts: { amount: number; count: number };
+    /** Members with an overdue bill, everything owed, and the oldest overdue due date. Each member's standing is
+     *  the `dues` members query. */
+    overdue: number;
+    owed: number;
+    since: string | null;
   };
-  recruit?: { links: RecruitLink[]; applicants: Applicant[] };
+  /** Every applicant is the `applicants` members query; here the pending count and the newest three. */
+  recruit?: { links: RecruitLink[]; pending: number; latest: Applicant[] };
   /** Open profile change requests, for officers with full `member.editDetails`. */
   profileRequests?: ProfileRequestReview[];
   /** The email queue, for officers who send email (recruitment, events). */
@@ -457,20 +498,30 @@ export type Office = {
   suggestions?: { body: string; at: string }[];
   feedback?: { body: string; at: string }[];
   ops?: {
-    tasks: { id: number; title: string; who: string | null; due: string | null; col: string }[];
+    tasks: {
+      id: number;
+      title: string;
+      who: string | null;
+      due: string | null;
+      col: string;
+      notes: string;
+    }[];
     docs: {
       id: number;
       title: string;
       about: string;
       url: string;
+      folder: string;
+      /** Pinned to the top for the whole committee. */
+      pinned: boolean;
       /** Who added it; null once that account is deleted. */
       by: string | null;
       byId: string | null;
       /** YYYY-MM-DD */
       at: string;
     }[];
-    inventory: { id: number; name: string; holder: string | null }[];
-    reports: { growth: number[]; retention: number[]; solves: number[] };
+    /** `days`: whole days the holder has had it; null in the club room, or when it went out before this was recorded. */
+    inventory: { id: number; name: string; holder: string | null; days: number | null }[];
   };
 };
 export type AppState = {
@@ -485,8 +536,6 @@ export type AppState = {
   /** Live totals across all members: poll votes, kudos, volunteer sign-ups, solves per problem, announcement reads, milestone kudos daily cap, recent milestones. */
   counts: {
     votes: Record<string, Record<string, number>>;
-    /** Every kudos each member has received (on their profile, ideas and milestones), keyed `member:<id>`. */
-    kudos: Record<string, number>;
     vol: Record<string, number>;
     solved: Record<string, number>;
     annReads: Record<string, number>;
@@ -515,6 +564,10 @@ export type AppState = {
     cat: string;
     text: string;
     href: string;
+    /** When it happened (ISO), when the record keeps a time. */
+    at?: string | null;
+    /** How much it matters: `urgent` bad news or a deadline, `action` waits on this member, `good` news, `info` the rest. */
+    tone: InboxTone;
     /** One-click answers: each is a member action (`act(type, args)`); its handler re-checks permission. */
     actions?: { label: string; type: string; args: Record<string, unknown> }[];
   }[];
@@ -536,6 +589,8 @@ export type AppState = {
   office: Office;
   /** The member's own latest profile change request: open, or decided in the last 14 days. */
   profileRequest: ProfileRequest | null;
+  /** This member's last 20 profile change requests, newest first (a new photo is `true`). */
+  profileHistory: ProfileHistoryItem[];
   /** The current weekly sheet first, then curated sheets, newest first. `club` = members Codeforces says solved it. */
   sheets: Sheet[];
   /**
@@ -557,10 +612,24 @@ export type AppState = {
   fantasy: { week: string; next: string; teams: { by: string; week: string; picks: string }[] };
   /** Which roles each club post grants. Set by the Super Admin. */
   postRoles: Partial<Record<Post, Role[]>>;
+  /** Sheet suggestions: every pending one for reviewers, plus the member's own from the last 60 days. Newest first. */
+  sheetSuggestions: SheetSuggestion[];
+  /** Every wiki page, in the order they were first written. */
+  wiki: WikiPage[];
+  /** The member's own "Was this useful?" votes, by page id: 1 or -1. */
+  wikiVotes: Record<string, 1 | -1>;
+  /** Wiki edit suggestions: every pending one for `wiki.edit` holders, plus the member's own from the last 60 days. Newest first. */
+  wikiSuggestions: WikiSuggestion[];
   /** Popular courses, newest first. */
   courses: Course[];
   /** Today's daily quiz (Asia/Dhaka date). `answer` is sent only once the member has picked. */
   quiz: QuizToday[];
+  /** Days (Asia/Dhaka, YYYY-MM-DD) in the last 60 on which the member answered the quiz. */
+  quizDays: string[];
+  /** Today's players, most right answers first. */
+  quizBoard: { id: string; right: number }[];
+  /** Members looking for a mock-interview partner (their `mock` switch is on). */
+  mockers: string[];
   /** The whole question bank with answers, newest first. Only for holders of `learning.curate`. */
   quizBank: QuizQuestion[] | null;
 };
@@ -572,6 +641,8 @@ export type Course = {
   weeks: number;
   description: string;
   url: string;
+  /** When it was added (ISO). */
+  at?: string;
 };
 export type QuizToday = {
   id: string;
@@ -579,12 +650,17 @@ export type QuizToday = {
   options: string[];
   picked: number | null;
   answer: number | null;
+  /** After the member answered: the explanation (may be empty) and the share of today's players who got it right. */
+  why?: string | null;
+  clubRight?: number | null;
 };
 export type QuizQuestion = {
   id: string;
   question: string;
   options: string[];
   answer: number;
+  /** Shown after answering; may be empty. */
+  why?: string;
   /** One of today's five. */
   today: boolean;
 };
@@ -595,6 +671,46 @@ export type SheetProblem = {
   rating: number | null;
   tags: string[];
   club: number;
+  /** Up to three members Codeforces says solved it (ids). */
+  solvers?: string[];
+};
+/** A member's proposed curated sheet. Reviewers (full `sheet.curate`) see every pending one; members see their own. */
+export type SheetSuggestion = {
+  id: number;
+  title: string;
+  why: string;
+  problems: Omit<SheetProblem, 'club'>[];
+  by: string;
+  mine: boolean;
+  status: 'pending' | 'published' | 'declined';
+  at: string;
+  decidedAt: string | null;
+};
+export type WikiPage = {
+  id: string;
+  title: string;
+  cat: 'Contests' | 'Practice' | 'Setup' | 'Club';
+  body: string[];
+  rev: number;
+  /** Who saved the latest revision, by name; null for the first pages. */
+  by: string | null;
+  at: string;
+  /** Pages the editor linked as related, by id. */
+  related: string[];
+  /** Members who found it useful. */
+  up: number;
+};
+export type WikiSuggestion = {
+  id: number;
+  page: string;
+  title: string;
+  kind: 'Fix' | 'Add' | 'Out of date';
+  body: string;
+  by: string;
+  mine: boolean;
+  status: 'pending' | 'merged' | 'declined';
+  at: string;
+  decidedAt: string | null;
 };
 export type Sheet = {
   id: number;
@@ -605,6 +721,8 @@ export type Sheet = {
   by: string | null;
   at: string;
   problems: SheetProblem[];
+  /** Weekly sheet only: problems solved per member, most first (members with none are left out). */
+  board?: { id: string; n: number }[];
 };
 
 /** One member's rounds for the contests page (`members` query `clubRounds`). */
@@ -623,4 +741,74 @@ export type CfRound = {
   delta: number;
   at: number;
   /** problems accepted during the round */ solved: number;
+};
+
+/** Run → Workspace → Reports: the club's year, every figure read from the database (committee only). */
+export type AnnualReport = {
+  year: number;
+  /** Years the club has data for, newest first. */
+  years: number[];
+  /** One entry per month of the year, up to this month. `active`: % of members who did anything that month. */
+  trend: { months: string[]; members: number[]; active: number[]; solves: number[] };
+  membership: {
+    total: number;
+    joined: number;
+    suspended: number;
+    alumni: number;
+    activeRate: number;
+    byBatch: { batch: number; n: number }[];
+    byDept: { dept: string; n: number }[];
+    bySquad: { squad: string; n: number }[];
+  };
+  contests: {
+    rounds: number;
+    entries: number;
+    contestants: number;
+    solved: number;
+    best: { id: string; name: string; contest: string; rank: number } | null;
+    gains: { id: string; name: string; delta: number; rounds: number }[];
+    solvers: { id: string; name: string; n: number }[];
+    promotions: { id: string; name: string; to: string; at: string }[];
+    winners: { event: string; place: number; name: string }[];
+    icpc: { name: string; coach: string | null; members: string[] }[];
+  };
+  events: {
+    list: {
+      id: string;
+      title: string;
+      type: string;
+      date: string;
+      status: string;
+      entries: number;
+      rating: number | null;
+      reviews: number;
+      certs: number;
+    }[];
+    entries: number;
+    people: number;
+    certs: number;
+    rating: number | null;
+  };
+  money: {
+    inflow: number;
+    outflow: number;
+    pending: number;
+    byMonth: { month: string; in: number; out: number }[];
+    byCategory: { category: string; total: number }[];
+    bySource: { label: string; total: number; n: number }[];
+    budgets: { name: string; plan: number; spent: number }[];
+  };
+  alumni: {
+    total: number;
+    available: number;
+    jobs: number;
+    posts: number;
+    companies: { company: string; n: number }[];
+  };
+  officers: {
+    people: { id: string; name: string; role: string; post: string | null }[];
+    tasksDone: { id: string; name: string; n: number }[];
+    helpers: { id: string; name: string; n: number }[];
+    docs: number;
+  };
 };

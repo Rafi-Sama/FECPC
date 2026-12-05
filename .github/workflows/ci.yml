@@ -96,7 +96,20 @@ jobs:
     concurrency:
       group: deploy-production
       cancel-in-progress: false # never stop a deploy halfway; the next one waits
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      APP_PUBLIC_URL: ${{ vars.APP_PUBLIC_URL }}
     steps:
+      # A missing setting fails here by name, instead of halfway through a deploy.
+      - name: Check deploy settings
+        run: |
+          for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID APP_PUBLIC_URL; do
+            [ -n "${!v}" ] || { echo "::error::$v is not set (Settings → Environments → production)"; missing=1; }
+          done
+          exit ${missing:-0}
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -106,11 +119,7 @@ jobs:
 
       # Uploads the source; Vercel builds it with its own environment (vercel.json: migrate, build API, build web).
       - name: Deploy
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
         run: npx --yes vercel@65.14.0 deploy --prod --yes --token="$VERCEL_TOKEN"
 
       - name: Smoke test the live site
-        run: node scripts/smoke.mjs "${{ vars.APP_PUBLIC_URL }}"
+        run: node scripts/smoke.mjs "$APP_PUBLIC_URL"

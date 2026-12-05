@@ -1,0 +1,23 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .xp-rate-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+
+  .xp-rate {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 96px;
+    gap: 12px;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+  }
+
+  .xp-rate small {
+    color: var(--dim);
+  }
+}

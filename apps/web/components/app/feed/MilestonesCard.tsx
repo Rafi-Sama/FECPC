@@ -1,4 +1,5 @@
 'use client';
+import './feed.styles.css';
 import { useState } from 'react';
 import { useStore } from '@/components/app/Store';
 import { MilestoneRow } from './MilestoneRow';
@@ -27,26 +28,28 @@ export function MilestonesCard({
     }
   };
 
+  // Your own milestones first, highlighted; then everyone else's, newest first.
+  const ordered = [
+    ...rows.filter((m) => m.user_id === me.id),
+    ...rows.filter((m) => m.user_id !== me.id),
+  ];
   return (
-    <section className="panel ms-card" aria-label="Milestones">
+    <section className="shx-card ms-card" aria-label="Milestones">
       <p className="label">Milestones</p>
-
-      {rows.length === 0 ? (
-        <p className="ms-empty">Nothing new this week.</p>
+      {ordered.length === 0 ? (
+        <p className="shx-mono ms-empty">Nothing new this week.</p>
       ) : (
-        <div className="list ms-list">
-          {rows.map((m) => (
-            <MilestoneRow
-              key={m.id}
-              milestone={m}
-              isOwner={m.user_id === me.id}
-              isSystem={me.system}
-              pending={pendingIds.has(m.id)}
-              onGiveKudos={handleGiveKudos}
-              onOpenMember={onOpenMember}
-            />
-          ))}
-        </div>
+        ordered.map((m) => (
+          <MilestoneRow
+            key={m.id}
+            milestone={m}
+            isOwner={m.user_id === me.id}
+            isSystem={me.system}
+            pending={pendingIds.has(m.id)}
+            onGiveKudos={handleGiveKudos}
+            onOpenMember={onOpenMember}
+          />
+        ))
       )}
     </section>
   );

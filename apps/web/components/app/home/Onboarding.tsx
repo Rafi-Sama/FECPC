@@ -11,10 +11,10 @@ export function Onboarding() {
   const { isSolved } = useSolved();
   const starter = sheet.filter((p) => isSolved(p.id)).length;
   const steps: [string, boolean, string][] = [
-    ['Link your Codeforces handle', !!s.handle, '/app/profile'],
-    ['Solve three starter problems', starter >= 3, '/app/sheets'],
-    ['Clear your dues', s.dues.every((i) => !owes(s.pay, i.id)), '/app/finance'],
-    ['Register for an event', s.reg.length > 0, '/app/events'],
+    ['Link your Codeforces handle', !!s.handle, '/profile'],
+    ['Solve three starter problems', starter >= 3, '/train/sheets'],
+    ['Clear your dues', s.dues.every((i) => !owes(s.pay, i.id)), '/club/finance'],
+    ['Register for an event', s.reg.length > 0, '/club/events'],
   ];
   const n = steps.filter((x) => x[1]).length;
   if (n === steps.length || s.role !== 'member') return null; // done, or not a newcomer

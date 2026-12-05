@@ -1,0 +1,507 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .cm-tier-spec {
+    --tier-c: #0e7490;
+  }
+
+  .t-d .cm-tier-spec {
+    --tier-c: #22d3ee;
+  }
+
+  .cm-tier-newbie {
+    --tier-c: var(--mut);
+  }
+
+  .prompt-backdrop.t-d {
+    --bg: #0c0c0d;
+    --panel: #131314;
+    --ink: #f2efe9;
+    --hi: #f2efe9;
+    --mut: #c9c5bc;
+    --dim: #a29e95;
+    --line: #2a2927;
+    --line2: #55524c;
+    --acc: #ff5a1f;
+    --on: #0c0c0d;
+  }
+
+  .cm-md {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .cm-md h3,
+  .cm-md h4 {
+    font-family: var(--f-disp);
+    color: var(--hi);
+    margin: 4px 0 0;
+  }
+
+  .cm-md h3 {
+    font-size: 17px;
+  }
+
+  .cm-md p {
+    margin: 0;
+  }
+
+  .cm-md ul,
+  .cm-md ol {
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .cm-md ul {
+    list-style: disc;
+  }
+
+  .cm-md ol {
+    list-style: decimal;
+  }
+
+  .cm-md code {
+    font-family: var(--mono), monospace;
+    font-size: 13px;
+    padding: 1px 5px;
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+
+  .cm-md pre code {
+    padding: 0;
+    background: none;
+    color: inherit;
+  }
+
+  .avatar-ring--unrated {
+    border-color: #b0b0b0;
+  }
+
+  .avatar-ring--notched::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 8px;
+    height: 8px;
+    background: var(--panel);
+    border-bottom: 2px solid var(--rank-color, var(--line2));
+    border-left: 2px solid var(--rank-color, var(--line2));
+  }
+
+  .avatar-ring__img {
+    display: block;
+    object-fit: cover;
+    flex: none;
+  }
+
+  .ev-detail .meta .bl {
+    color: var(--acc);
+    font-weight: 600;
+  }
+
+  .ev-detail .meta .datepick {
+    width: 100%;
+  }
+
+  .ev-detail .meta .datepick__btn {
+    background: transparent !important;
+    border: 0 !important;
+    color: inherit !important;
+    padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    font: inherit !important;
+    font-size: 14px !important;
+    font-family: var(--f-mono, monospace) !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+    width: 100% !important;
+  }
+
+  .ev-detail .datepick.ctl,
+  .ev-detail .f .datepick.ctl,
+  .f .datepick.ctl {
+    padding: 0 !important;
+    display: flex !important;
+    align-items: stretch !important;
+  }
+
+  .datepick.ctl .datepick__btn,
+  .ev-detail .datepick.ctl .datepick__btn,
+  .ev-detail .f .datepick.ctl .datepick__btn,
+  .f .datepick.ctl .datepick__btn {
+    border: 0 !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    width: 100% !important;
+    height: 100% !important;
+    padding: 0 12px !important;
+    font-size: 14px !important;
+    font-family: inherit !important;
+    color: inherit !important;
+    cursor: pointer !important;
+  }
+
+  .picker__btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 150px;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .picker__btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .picker__search:focus {
+    outline: 2px solid var(--acc);
+    outline-offset: 1px;
+  }
+
+  .picker__list button {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 9px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: none;
+    color: var(--hi);
+    text-align: left;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .picker.grow .picker__btn {
+    width: 100%;
+  }
+
+  .datepick {
+    position: relative;
+    display: inline-block;
+  }
+
+  .datepick.grow,
+  .field .datepick {
+    display: block;
+  }
+
+  .datepick.grow .datepick__btn,
+  .field .datepick__btn {
+    width: 100%;
+  }
+
+  .datepick__btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 150px;
+    cursor: pointer;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .datepick__btn.bad {
+    border-color: var(--bad);
+  }
+
+  .datepick__btn svg {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+  }
+
+  .datepick__btn .dim {
+    color: var(--dim);
+  }
+
+  .datepick__pop button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .clock__face svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .clock__face line {
+    stroke: var(--acc);
+    stroke-width: 2;
+  }
+
+  .clock__face circle {
+    fill: var(--acc);
+  }
+
+  .clock__face button {
+    position: absolute;
+    width: 36px;
+    height: 36px;
+    translate: -50% -50%;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    font-size: 14px;
+  }
+
+  .field .datepick__btn {
+    min-height: 48px;
+    padding: 0 14px;
+  }
+
+  .ann-modal .cm-md-tabs .tag {
+    padding: 0.5rem 1rem;
+    border: var(--ann-border-thick);
+    background: var(--ann-bg);
+    font-family: var(--ann-font-mono);
+    font-size: 0.8rem;
+    cursor: pointer;
+    border-bottom: none;
+    border-radius: 0;
+    color: var(--ann-text);
+    height: auto;
+    min-height: unset;
+  }
+
+  .ann-modal .cm-md-tabs .tag.on {
+    background: var(--ann-blue);
+    color: #ffffff;
+    border-color: var(--ann-blue);
+  }
+
+  .t-d .ann-modal .cm-md-tabs .tag.on {
+    background: var(--acc);
+    color: var(--on);
+    border-color: var(--acc);
+  }
+
+  .kudos[aria-pressed='true'] .kudos__heart {
+    animation: kudos-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .kudos-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kudos__xp {
+      animation-name: kudos-xp-still;
+    }
+    .kudos__burst {
+      display: none;
+    }
+  }
+
+  .kudos__burst {
+    position: absolute;
+    left: 22px;
+    top: 50%;
+    pointer-events: none;
+  }
+
+  .rc-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .rc-seg {
+    display: inline-flex;
+    border: 1px solid var(--line2);
+  }
+
+  .rc-seg button {
+    padding: 8px 14px;
+    background: none;
+    border: 0;
+    color: var(--mut);
+    font-family: var(--f-label);
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .rc-seg button + button {
+    border-left: 1px solid var(--line2);
+  }
+
+  .rc-seg button b {
+    margin-left: 4px;
+    color: var(--hi);
+  }
+
+  .rc-seg button.on b {
+    color: var(--on);
+  }
+
+  .ms-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .ms-bar {
+    flex: 0 1 200px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--line);
+    overflow: hidden;
+  }
+
+  .ms-problem {
+    color: var(--bad);
+    font-size: 14px;
+  }
+
+  .ms-failed summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    color: var(--bad);
+    font-size: 14px;
+  }
+
+  .ms-failed ul {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 14px;
+  }
+
+  .ms-failed li span {
+    display: block;
+    color: var(--dim);
+  }
+
+  .kudo-icon {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: var(--panel);
+    border: 1.5px solid var(--line);
+    color: var(--ink);
+    cursor: pointer;
+    transition:
+      border-color 0.15s,
+      color 0.15s;
+  }
+
+  .kudo-icon:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+
+  .kudo-icon.on {
+    color: var(--tone-urgent);
+    border-color: var(--tone-urgent);
+    cursor: default;
+  }
+
+  .kudo-icon.on .kudos__heart {
+    animation: kudo-beat 0.45s cubic-bezier(0.2, 1.8, 0.4, 1);
+  }
+
+  .kudo-icon .kudos__burst {
+    left: 50%;
+    top: 50%;
+  }
+
+  .kudo-icon .kudos__burst i {
+    background: var(--tone-urgent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kudo-icon.on .kudos__heart {
+      animation: none;
+    }
+  }
+
+  .plink {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .plink:hover > :is(strong, span, b) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .plink:focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 2px;
+  }
+
+  .shx-faces > .plink {
+    display: flex;
+    margin-left: -4px;
+    border: 2px solid var(--panel);
+    background: color-mix(in srgb, var(--ink) 8%, var(--panel));
+  }
+
+  .shx-faces > .plink:first-child,
+  .shx-faces.top > .plink {
+    margin-left: 0; /* the top three are links: side by side, each a full 24 px target */
+  }
+
+  .shx-faces.top {
+    gap: 2px;
+  }
+
+  .shx-faces > .plink:hover {
+    transform: translateY(-2px);
+  }
+
+  .shx-row .shx-faces > .plink {
+    position: relative;
+    z-index: 1;
+  }
+
+  .evm-modal-head {
+    flex-wrap: nowrap !important;
+  }
+
+  .evm-modal-head .h3 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .evm-modal-head > .row {
+    flex-wrap: nowrap;
+    flex: none;
+  }
+}

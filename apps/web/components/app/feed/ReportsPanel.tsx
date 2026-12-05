@@ -1,7 +1,9 @@
 'use client';
+import './feed.styles.css';
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '@/components/app/Store';
 import { useConfirm } from '@/components/app/shared/PromptDialog';
+import { cmMeta } from '@/components/app/feed/ui';
 
 type Report = {
   id: number;
@@ -46,30 +48,45 @@ export function ReportsPanel({
   return (
     <section className="panel cm-reports">
       <p className="label">
-        Reported posts{items.length > 0 && <span className="cm-reports-n">{items.length}</span>}
+        Reported posts
+        {items.length > 0 && (
+          <span className="py-0 px-[7px] ml-2 [background:var(--tone-urgent)] text-[#fff] [animation:badge-in_0.3s_ease-out]">
+            {items.length}
+          </span>
+        )}
       </p>
       {items.length === 0 ? (
         <p className="empty">Nothing reported. Quiet feed.</p>
       ) : (
         <ul className="list">
           {items.map((r) => (
-            <li key={r.id} className="cm-report">
-              <button type="button" className="cm-title" onClick={() => onOpen(r.id)}>
+            <li key={r.id} className="cm-report flex-col">
+              <button
+                type="button"
+                className="[border:0] p-0 block text-[16px] font-semibold text-hi text-left [background:none] cursor-pointer hover:text-acc focus-visible:[outline:2px_solid_var(--acc)] focus-visible:[outline-offset:2px]"
+                onClick={() => onOpen(r.id)}
+              >
                 {r.title}
               </button>
-              <span className="cm-meta">
+              <span
+                className={`cm-meta flex flex-wrap items-center gap-1.5 tracking-[0.05em] ${cmMeta}`}
+              >
                 {r.author_name} · {r.reports} report{r.reports > 1 ? 's' : ''} · “{r.reasons[0]}”
               </span>
               <span className="row">
-                <button type="button" className="btn xs" onClick={() => decide(r.id, 'remove')}>
-                  Remove
+                <button
+                  type="button"
+                  className="btn xs line danger"
+                  onClick={() => decide(r.id, 'remove')}
+                >
+                  Remove post
                 </button>
                 <button
                   type="button"
                   className="btn xs line"
                   onClick={() => decide(r.id, 'dismiss')}
                 >
-                  Keep
+                  Keep post
                 </button>
               </span>
             </li>

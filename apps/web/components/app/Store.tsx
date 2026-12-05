@@ -10,7 +10,10 @@ import {
   useState,
 } from 'react';
 import type { AppState, MilestoneDTO, Roster } from '@fecpc/contracts';
-import { earned, level } from '@fecpc/contracts';
+import { earned, level, xpRates } from '@fecpc/contracts';
+
+import { toastStack } from '@/components/app/shared/ui';
+import { SAVE_ERROR_EVENT } from '@/components/app/SaveBar';
 
 // The member area's state lives on the server. This store holds the last copy the server sent,
 // asks the server to make every change (`act`), and replaces its copy with the answer.
@@ -28,15 +31,19 @@ type Store = AppState & {
   toast: (text: string, kind?: 'bad' | 'big') => void;
   /** A member by id. People who have left still render, as their id. */
   who: (id: string) => Roster | { id: string; name: string; handle: string; rating: number };
+  /** This site's address (`https://host`), known on the server too: links to share render complete at once. */
+  origin: string;
 };
 const Ctx = createContext<Store>(null!);
-const total = (st: AppState) => st.me.xp + earned(st.s);
+const total = (st: AppState) => st.me.xp + earned(st.s, xpRates(st.s.kv));
 
 export function StoreProvider({
   initial,
+  origin,
   children,
 }: {
   initial: AppState;
+  origin: string;
   children: React.ReactNode;
 }) {
   const [st, setSt] = useState(initial);
@@ -49,6 +56,8 @@ export function StoreProvider({
   const toast = useCallback((text: string, kind?: Toast['kind']) => {
     const id = ++n.current;
     setToasts((t) => [...t, { id, text, kind }]);
+    // A failure while the save bar is up is that save's failure: the bar says it too.
+    if (kind === 'bad') window.dispatchEvent(new CustomEvent(SAVE_ERROR_EVENT, { detail: text }));
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'bad' ? 5000 : 2600);
   }, []);
   // The roster grows with the club, so it is not in the page or in state answers. It loads after the page and is
@@ -103,11 +112,11 @@ export function StoreProvider({
           return false;
         }
         const next: AppState = j.state,
-          gain = earned(next.s) - earned(before.s); // every action that earns XP says so, immediately
+          gain = total(next) - total(before); // every action that earns XP says so, immediately
         if (gain > 0) toast(`+${gain} XP`);
         if (level(total(next)).lv > level(total(before)).lv)
           toast(`LEVEL UP · ${level(total(next)).title}`, 'big');
-        if (j.info) setNotice(j.info);
+        if (typeof j.info === 'string' && j.info) setNotice(j.info); // handlers that return data say nothing
         take(mine, next);
         return true;
       } catch {
@@ -183,7 +192,8 @@ export function StoreProvider({
     [toast, take],
   );
 
-  // Other people change things too (a payment gets verified, seats fill). Pick that up whenever the tab is looked at again.
+  // Other people change things too (a payment gets verified, seats fill). Pick that up whenever the tab is looked at again,
+  // and every few minutes while it is.
   useEffect(() => {
     const sync = async () => {
       if (document.visibilityState !== 'visible') return;
@@ -195,7 +205,12 @@ export function StoreProvider({
       } catch {}
     };
     document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
+    // A tab left open still sees new notifications; three minutes keeps serverless calls rare.
+    const t = setInterval(sync, 180_000);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      clearInterval(t);
+    };
   }, [take]);
 
   const syncJudges = useCallback(async () => {
@@ -228,8 +243,9 @@ export function StoreProvider({
       syncJudges,
       toast,
       who: (id) => byId.get(id) ?? { id, name: id, handle: id, rating: 0 },
+      origin,
     };
-  }, [st, members, act, giveKudos, syncJudges, toast]);
+  }, [st, members, act, giveKudos, syncJudges, toast, origin]);
   return (
     <Ctx.Provider value={value}>
       {children}
@@ -239,7 +255,7 @@ export function StoreProvider({
           close={() => setNotice('')}
         />
       )}
-      <div className="toasts" aria-live="polite">
+      <div className={toastStack} aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind ?? ''}`}>
             {t.text}
@@ -255,11 +271,13 @@ function Notice({ text, close }: { text: string; close: () => void }) {
     links = text.match(/https?:\/\/\S+/g) ?? [],
     link = links.length > 1 ? text : links[0]; // several links (a bulk accept): copy the whole list
   return (
-    <div className="notice t-b" role="alertdialog" aria-label="Notice">
-      <p className="body" style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>
-        {text}
-      </p>
-      <div className="row" style={{ '--g': '8px' } as React.CSSProperties}>
+    <div
+      className="fixed inset-[auto_16px_16px_auto] z-60 w-[min(440px,calc(100vw_-_32px))] flex flex-col gap-3 items-start p-5 [border:2px_solid_var(--ink)] [box-shadow:0_12px_32px_rgba(0,0,0,0.35)] max-[861px]:bottom-19 t-b"
+      role="alertdialog"
+      aria-label="Notice"
+    >
+      <p className="body [overflow-wrap:anywhere] whitespace-pre-line">{text}</p>
+      <div className="row [--g:8px]">
         {link && (
           <button
             className="btn sm"

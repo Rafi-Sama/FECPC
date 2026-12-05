@@ -1,0 +1,33 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .ln-aside-t {
+    margin: 8px 0 6px;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .ln-faces {
+    width: auto;
+  }
+
+  .ln-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .ln-face {
+    display: flex;
+    margin-left: -4px;
+    border: 2px solid var(--panel);
+  }
+
+  .ln-face:first-child {
+    margin-left: 0;
+  }
+}

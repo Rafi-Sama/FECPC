@@ -56,7 +56,7 @@ export function CourseForm({ onDone, onCancel }: { onDone: () => void; onCancel?
   };
 
   return (
-    <form className="course-form-panel" onSubmit={handleSubmit}>
+    <form className="panel mb-6" onSubmit={handleSubmit}>
       <div className="row between">
         <h3 className="h3">Add a course</h3>
         {onCancel && (
@@ -66,16 +66,15 @@ export function CourseForm({ onDone, onCancel }: { onDone: () => void; onCancel?
         )}
       </div>
 
-      {error && (
-        <div className="alert-box error" style={{ marginTop: 12 }}>
-          {error}
-        </div>
-      )}
+      {error && <div className="alert-box error mt-3">{error}</div>}
 
-      <div className="course-form-grid">
-        <div className="form-group">
-          <label htmlFor="course-title">Title *</label>
+      <div className="[display:grid] grid-cols-[1fr_1fr] gap-4 mt-4 max-[681px]:grid-cols-[1fr]">
+        <div className="field">
+          <label className="label" htmlFor="course-title">
+            Title *
+          </label>
           <input
+            className="input"
             id="course-title"
             type="text"
             required
@@ -86,9 +85,12 @@ export function CourseForm({ onDone, onCancel }: { onDone: () => void; onCancel?
           />
         </div>
 
-        <div className="form-group">
-          <label htmlFor="course-instructor">Instructor *</label>
+        <div className="field">
+          <label className="label" htmlFor="course-instructor">
+            Instructor *
+          </label>
           <input
+            className="input"
             id="course-instructor"
             type="text"
             required
@@ -99,9 +101,12 @@ export function CourseForm({ onDone, onCancel }: { onDone: () => void; onCancel?
           />
         </div>
 
-        <div className="form-group">
-          <label htmlFor="course-duration">Duration (weeks) *</label>
+        <div className="field">
+          <label className="label" htmlFor="course-duration">
+            Duration (weeks) *
+          </label>
           <input
+            className="input"
             id="course-duration"
             type="number"
             required
@@ -112,9 +117,12 @@ export function CourseForm({ onDone, onCancel }: { onDone: () => void; onCancel?
           />
         </div>
 
-        <div className="form-group">
-          <label htmlFor="course-url">Course URL *</label>
+        <div className="field">
+          <label className="label" htmlFor="course-url">
+            Course URL *
+          </label>
           <input
+            className="input"
             id="course-url"
             type="url"
             required
@@ -124,9 +132,12 @@ export function CourseForm({ onDone, onCancel }: { onDone: () => void; onCancel?
           />
         </div>
 
-        <div className="form-group full-width">
-          <label htmlFor="course-desc">Short description (up to 200 chars)</label>
+        <div className="field [grid-column:1_/_-1]">
+          <label className="label" htmlFor="course-desc">
+            Short description (up to 200 chars)
+          </label>
           <textarea
+            className="input"
             id="course-desc"
             rows={2}
             maxLength={200}
@@ -137,7 +148,7 @@ export function CourseForm({ onDone, onCancel }: { onDone: () => void; onCancel?
         </div>
       </div>
 
-      <div className="row" style={{ marginTop: 16, gap: 12 }}>
+      <div className="row mt-4 gap-3">
         <button type="submit" className="btn" disabled={submitting}>
           {submitting ? 'Adding course...' : 'Save course'}
         </button>

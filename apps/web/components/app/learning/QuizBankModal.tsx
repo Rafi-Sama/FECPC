@@ -30,6 +30,7 @@ export function QuizBankModal({
     '',
   ]);
   const [editCorrectIndex, setEditCorrectIndex] = useState(0);
+  const [editWhy, setEditWhy] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +89,7 @@ export function QuizBankModal({
       q.options[3] || '',
     ]);
     setEditCorrectIndex(q.answer);
+    setEditWhy(q.why ?? '');
     setError(null);
   };
 
@@ -119,6 +121,7 @@ export function QuizBankModal({
       question: trimmedQ,
       options: trimmedOpts,
       answer: editCorrectIndex,
+      why: editWhy.trim(),
     });
     setSaving(false);
     if (ok) setEditingId(null);
@@ -138,7 +141,7 @@ export function QuizBankModal({
 
   return (
     <div
-      className="modal-overlay"
+      className="fixed inset-0 [background:rgba(0,0,0,0.55)] flex items-center justify-center z-999 p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -146,8 +149,11 @@ export function QuizBankModal({
       aria-modal="true"
       aria-labelledby="quiz-bank-modal-title"
     >
-      <div className="modal-dialog" ref={modalRef}>
-        <div className="modal-header">
+      <div
+        className="[background:var(--panel)] [border:2px_solid_var(--line2)] w-full max-w-[800px] max-h-[85vh] flex flex-col [box-shadow:0_10px_30px_rgba(0,0,0,0.25)] overflow-hidden"
+        ref={modalRef}
+      >
+        <div className="flex items-center justify-between p-[16px_20px] [border-bottom:1px_solid_var(--line)]">
           <h2 id="quiz-bank-modal-title" className="h3">
             Quiz Bank ({questions.length})
           </h2>
@@ -162,13 +168,11 @@ export function QuizBankModal({
           </button>
         </div>
 
-        <div className="modal-body">
+        <div className="[.ann-modal_&]:p-[1.5rem] [.ann-modal_&]:max-h-[70vh] [.ann-modal_&]:overflow-y-auto max-[601px]:[.ann-modal_&]:p-[1.25rem] p-5 overflow-y-auto flex flex-col gap-4">
           {error && <div className="alert-box error">{error}</div>}
 
           {questions.length === 0 ? (
-            <p className="body" style={{ color: 'var(--dim)', textAlign: 'center', padding: 24 }}>
-              No questions in the quiz bank yet.
-            </p>
+            <p className="body text-dim text-center p-6">No questions in the quiz bank yet.</p>
           ) : (
             questions.map((q) => {
               const isEditing = editingId === q.id;
@@ -177,13 +181,16 @@ export function QuizBankModal({
                 return (
                   <form
                     key={q.id}
-                    className="course-form-panel"
-                    style={{ margin: 0 }}
+                    className="p-6 max-[640px]:p-4 [background:var(--panel)] [border:1px_solid_var(--line)] m-0"
+
                     onSubmit={handleSaveEdit}
                   >
-                    <div className="form-group">
-                      <label htmlFor={`edit-q-${q.id}`}>Question *</label>
+                    <div className="field">
+                      <label className="label" htmlFor={`edit-q-${q.id}`}>
+                        Question *
+                      </label>
                       <input
+                        className="input"
                         id={`edit-q-${q.id}`}
                         type="text"
                         required
@@ -193,20 +200,14 @@ export function QuizBankModal({
                       />
                     </div>
 
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '1fr 1fr',
-                        gap: 10,
-                        marginTop: 10,
-                      }}
-                    >
+                    <div className="[display:grid] grid-cols-[1fr_1fr] max-[640px]:grid-cols-1 gap-2.5 mt-2.5">
                       {[0, 1, 2, 3].map((optIdx) => (
-                        <div key={optIdx} className="form-group">
-                          <label htmlFor={`edit-opt-${q.id}-${optIdx}`}>
+                        <div key={optIdx} className="field">
+                          <label className="label" htmlFor={`edit-opt-${q.id}-${optIdx}`}>
                             Option {String.fromCharCode(65 + optIdx)} *
                           </label>
                           <input
+                            className="input"
                             id={`edit-opt-${q.id}-${optIdx}`}
                             type="text"
                             required
@@ -222,9 +223,12 @@ export function QuizBankModal({
                       ))}
                     </div>
 
-                    <div className="form-group" style={{ marginTop: 10 }}>
-                      <label htmlFor={`edit-answer-${q.id}`}>Correct Option *</label>
+                    <div className="field mt-2.5">
+                      <label className="label" htmlFor={`edit-answer-${q.id}`}>
+                        Correct Option *
+                      </label>
                       <select
+                        className="input"
                         id={`edit-answer-${q.id}`}
                         value={editCorrectIndex}
                         onChange={(e) => setEditCorrectIndex(parseInt(e.target.value, 10))}
@@ -236,8 +240,22 @@ export function QuizBankModal({
                       </select>
                     </div>
 
-                    <div className="row between" style={{ marginTop: 14 }}>
-                      <div className="row" style={{ gap: 8 }}>
+                    <div className="field mt-2.5">
+                      <label className="label" htmlFor={`edit-why-${q.id}`}>
+                        Explanation (shown after answering)
+                      </label>
+                      <textarea
+                        className="input"
+                        id={`edit-why-${q.id}`}
+                        rows={2}
+                        maxLength={300}
+                        value={editWhy}
+                        onChange={(e) => setEditWhy(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="row between mt-3.5">
+                      <div className="row gap-2">
                         <button type="submit" className="btn sm" disabled={saving}>
                           {saving ? 'Saving...' : 'Save changes'}
                         </button>
@@ -265,18 +283,26 @@ export function QuizBankModal({
               }
 
               return (
-                <div key={q.id} className="bank-row">
-                  <div className="bank-row-content">
-                    <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                <div
+                  key={q.id}
+                  className="flex items-center justify-between p-[14px_16px] [border:1px_solid_var(--line)] [background:var(--bg)] gap-3 max-[640px]:flex-col max-[640px]:items-stretch"
+                >
+                  <div className="flex flex-col gap-[4px] flex-1 min-w-0">
+                    <div className="row gap-2 items-center">
                       <strong>{q.question}</strong>
-                      {q.today && <span className="badge-today">TODAY</span>}
+                      {q.today && (
+                        <span className="finance-tag pending">
+                          <i aria-hidden />
+                          In today&apos;s quiz
+                        </span>
+                      )}
                     </div>
-                    <span className="course-meta">
-                      Ans: Option {String.fromCharCode(65 + q.answer)} ({q.options[q.answer]})
+                    <span className="text-[14px] [color:var(--dim)]">
+                      Answer {String.fromCharCode(65 + q.answer)} · {q.options[q.answer]}
                     </span>
                   </div>
 
-                  <div className="bank-row-actions">
+                  <div className="flex items-center gap-2 flex-none">
                     <button
                       type="button"
                       className="btn xs line"

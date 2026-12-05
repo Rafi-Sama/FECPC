@@ -1,0 +1,28 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .ev-detail .ev-side {
+    position: sticky;
+    top: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  @media (max-width: 980px) {
+    .ev-detail .ev-side {
+      position: static;
+    }
+  }
+
+  .ev-detail .ev-side .panel {
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  @media (max-width: 640px) {
+    .ev-detail .ev-side {
+      margin-top: 24px;
+      gap: 16px;
+    }
+  }
+}
