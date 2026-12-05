@@ -13,6 +13,17 @@ try {
   // The role's own defaults (set below) are for the API's short queries, not for a schema change.
   await client.query(`set local statement_timeout = 0; set local lock_timeout = '60s'`);
   await applySchema(client);
+  // Someone must be able to sign in to a new site. Only while there is no Super Admin, so it never adds a second.
+  if (env.SUPER_ADMIN_EMAIL) {
+    const made = await client.query(
+      `insert into users (id, email, role, name, batch, dept, title, system)
+       select 'owner', $1, 'super_admin', 'Site Admin', 0, 'CSE', 'Super Admin', true
+       where not exists (select 1 from users where role = 'super_admin')
+       on conflict do nothing`,
+      [env.SUPER_ADMIN_EMAIL],
+    );
+    if (made.rowCount) console.log('✓ Super Admin account created: sign in with Google or GitHub.');
+  }
   // Session settings as defaults of the API's role in this database, for queries outside a transaction (each
   // transaction also sets its timeouts with BEGIN, since Supabase's pooler ignores role defaults). JIT compiles the big state
   // query for seconds and never pays off on short queries; the timeouts stop a stuck query or a lock wait or an

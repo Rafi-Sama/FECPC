@@ -80,3 +80,9 @@ and the Super Admin signed in.
   `GITHUB_CLIENT_ID`/`SECRET`, `TURNSTILE_SITE_KEY`/`SECRET_KEY`, `SMTP_URL`, `MAIL_FROM`. Leave
   `API_INTERNAL_URL` and `API_PROXY_SECRET` empty, and register the callback URLs
   `https://<site>/api/auth/{google,github}/callback` with Google and GitHub.
+- First sign-in: set `SUPER_ADMIN_EMAIL` to your Google or GitHub address. The production build's migration
+  creates that Super Admin while none exists; sign in with Google or GitHub, then appoint the President.
+- GitHub → Settings → Environments → `production`: secret `VERCEL_TOKEN`, variables `VERCEL_ORG_ID`,
+  `VERCEL_PROJECT_ID` and `APP_PUBLIC_URL` (the deploy job stops at once, naming any that are missing). Protect
+  `main` so a pull request needs the "Verify" check to pass before it can be merged. In Vercel, set the project's
+  Root Directory to `apps/web` and its Node.js version to the one in `ci.yml`.

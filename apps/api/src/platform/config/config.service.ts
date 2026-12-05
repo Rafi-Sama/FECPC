@@ -52,6 +52,11 @@ export const EnvSchema = z.object({
   API_PROXY_SECRET: z.string().min(32).optional(),
   /** Bearer token for GET /v1/cron (weekly sheet, mail runs). Vercel Cron sends it; a mail run starts the next. */
   CRON_SECRET: z.string().min(16).optional(),
+  /**
+   * The first sign-in on an empty database: each migration creates this operator account (Super Admin) while no
+   * Super Admin exists. Its owner signs in with Google or GitHub using this address, then appoints the President.
+   */
+  SUPER_ADMIN_EMAIL: z.string().trim().toLowerCase().email().optional().or(z.literal('')),
   /** Optional Cloudflare Turnstile secret; when set, the join form must pass the human check. */
   TURNSTILE_SECRET_KEY: z.string().optional(),
 });
