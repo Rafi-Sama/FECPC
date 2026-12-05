@@ -1281,3 +1281,10 @@ create index if not exists event_roles_event on event_roles (event_id);
 create index if not exists event_entries_taken on event_entries (event_id) where role_id is null and status in ('pending', 'approved');
 -- Applicant photos are kept only while the application is pending (decideApplication drops them since).
 update applications set photo = null where status <> 'pending' and photo is not null;
+-- Supabase also serves the public schema through its Data API. Row-level security with no policies leaves that API
+-- nothing to read or write; the app connects as the tables' owner, which RLS does not restrict. New tables too.
+do $$ declare t record; begin
+  for t in select tablename from pg_tables where schemaname = 'public' and not rowsecurity loop
+    execute format('alter table public.%I enable row level security', t.tablename);
+  end loop;
+end $$;
