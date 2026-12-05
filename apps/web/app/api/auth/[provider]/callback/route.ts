@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { apiFetch, toApi } from '@/lib/api.ts';
+import { apiFetch, clientIp, toApi } from '@/lib/api.ts';
 
 const NAMES: Record<string, string> = { google: 'Google', github: 'GitHub' };
 
@@ -26,7 +26,7 @@ export async function GET(req: Request, ctx: RouteContext<'/api/auth/[provider]/
   try {
     const res = await apiFetch(`/v1/auth/${provider}`, {
       method: 'POST',
-      headers: toApi('', { 'content-type': 'application/json' }),
+      headers: toApi(clientIp(req.headers), { 'content-type': 'application/json' }),
       body: JSON.stringify({ code }),
     });
     if (!res.ok) {

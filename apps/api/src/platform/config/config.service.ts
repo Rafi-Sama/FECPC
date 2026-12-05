@@ -60,6 +60,9 @@ export type EnvConfig = z.infer<typeof EnvSchema>;
 
 /** Settings that would leave a production site broken or open; empty when it may start. */
 export function productionProblems(env: EnvConfig, onVercel = !!process.env.VERCEL): string[] {
+  // Left at its default on Vercel, the session cookie would lose Secure and none of the checks below would run.
+  if (onVercel && env.APP_ENV === 'local')
+    return ['APP_ENV must be production (or staging for previews) on Vercel.'];
   if (env.APP_ENV !== 'production') return [];
   const out: string[] = [];
   const https = (u: string) => /^https:\/\/[^/\s]+$/.test(u.replace(/\/$/, ''));

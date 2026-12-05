@@ -302,5 +302,14 @@ test('production config: a broken or unsafe setup refuses to start, a correct on
     productionProblems(env({ ...good, CRON_SECRET: undefined as never }), true).length,
     1,
   );
-  assert.deepEqual(productionProblems(EnvSchema.parse({})), [], 'local development is not checked');
+  assert.deepEqual(
+    productionProblems(EnvSchema.parse({}), false),
+    [],
+    'local development is not checked',
+  );
+  assert.equal(
+    productionProblems(EnvSchema.parse({}), true).length,
+    1,
+    'APP_ENV left local on Vercel',
+  );
 });

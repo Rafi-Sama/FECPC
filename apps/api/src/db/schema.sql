@@ -1279,3 +1279,5 @@ create index if not exists messages_kind on messages (kind, id desc);
 create index if not exists event_entries_event on event_entries (event_id, id);
 create index if not exists event_roles_event on event_roles (event_id);
 create index if not exists event_entries_taken on event_entries (event_id) where role_id is null and status in ('pending', 'approved');
+-- Applicant photos are kept only while the application is pending (decideApplication drops them since).
+update applications set photo = null where status <> 'pending' and photo is not null;

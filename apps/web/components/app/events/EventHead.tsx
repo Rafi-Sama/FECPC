@@ -8,6 +8,7 @@ import {
   type EventDetail,
 } from '@fecpc/contracts';
 import { bannerStyle, clubNow, eventBadgeStatus, fmtWhen } from '@/lib/events';
+import { cropBanner } from '@/lib/image';
 import { DatePicker } from '../shared/DatePicker';
 import { SaveForm } from '../SaveBar';
 import { FieldsEditor, pickDraft, useSaveEvent, windowProblem, type Draft } from './EventForm';
@@ -303,11 +304,13 @@ export function HeadFields({
               const f = x.target.files?.[0];
               x.target.value = '';
               if (!f) return;
-              if (f.size > 500_000)
-                return setError('That image is over 500 KB. Pick a smaller one.');
-              const r = new FileReader();
-              r.onload = () => set({ banner: String(r.result) });
-              r.readAsDataURL(f);
+              cropBanner(f)
+                .then((banner) =>
+                  banner.length > 700_000
+                    ? setError('That image is too detailed to fit. Pick another.')
+                    : set({ banner }),
+                )
+                .catch(() => setError('That file is not an image this browser can read.'));
             }}
           />
           <span className="ev-up">

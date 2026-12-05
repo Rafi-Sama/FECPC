@@ -606,7 +606,7 @@ function Applicants({ list, loading }: { list: Applicant[]; loading: boolean }) 
                 {cur.photo ? (
                   <img className="ws-ini" src={`/api/recruit/photo/${cur.id}`} alt="" />
                 ) : (
-                  <span className="ws-ini" title="No photo (imported from a CSV)">
+                  <span className="ws-ini" title="No photo">
                     {initials(cur.name)}
                   </span>
                 )}

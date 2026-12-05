@@ -42,6 +42,7 @@ test('cleanEmailHtml strips scripts, handlers and javascript: links but keeps st
     out,
     '<style>p{color:red}</style><p style="color:blue">hi</p><a href="#alert(1)">a</a>',
   );
+  assert.equal(cleanEmailHtml('<a href="data:text/html,<b>x">'), '<a href="#,<b>x">');
 });
 
 test('renderMail escapes values in the body and keeps the subject on one line', () => {

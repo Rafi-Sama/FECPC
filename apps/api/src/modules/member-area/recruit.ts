@@ -110,8 +110,9 @@ export async function decideApplication(
     (await c.query(`select 1 from users where email = $1`, [app.email])).rowCount
   )
     return null;
+  // The photo is dropped once decided: an accepted one lives on as the member's own, a declined one is not kept.
   await c.query(
-    `update applications set status = $2, decline_reason = $3, decided_by = $4, decided_at = now() where id = $1`,
+    `update applications set status = $2, decline_reason = $3, decided_by = $4, decided_at = now(), photo = null where id = $1`,
     [id, to, reason, a.id],
   );
   const who = `${app.name} (ID ${app.sid}, ${app.dept} batch ${app.batch}${app.via ? `, from "${app.via}"` : ''})`;
@@ -399,8 +400,9 @@ export async function applicantPhoto(db: Db, userId: string, id: string) {
   return { type: m[1]!, body: Buffer.from(m[2]!, 'base64') };
 }
 
-// A whole lab on one campus address may apply together, so this is a ceiling for bots, not for people.
-const APPLY_PER_IP_PER_HOUR = 10;
+// A whole lab on one campus address may apply together, so this is a ceiling for bots, not for people. With the
+// human check on, bots are stopped there, so a shared address may send far more.
+const applyPerIpPerHour = () => (process.env.TURNSTILE_SECRET_KEY ? 60 : 10);
 
 /** Cloudflare Turnstile: the token the widget put in the form must verify with our secret. */
 async function humanCheck(token: unknown, ip: string): Promise<boolean> {
@@ -448,7 +450,7 @@ export async function apply(db: Db, i: In, ip = '') {
         [ipHash],
       )
     ).rows[0].n;
-    if (recent >= APPLY_PER_IP_PER_HOUR)
+    if (recent >= applyPerIpPerHour())
       throw new Fail(429, 'Too many applications from this network. Try again in an hour.');
     const r = await db.query(
       `insert into applications (name, sid, dept, batch, email, phone, photo, cf, track, why, answers, link_id, src, ip_hash)

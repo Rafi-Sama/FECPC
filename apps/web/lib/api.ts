@@ -53,9 +53,13 @@ const FORWARD = [
   'if-none-match',
 ];
 
-/** The browser's address, when a trusted reverse proxy in front of this app reports it. */
-function clientIp(h: { get(name: string): string | null }): string {
-  return process.env.TRUST_PROXY === '1'
+/**
+ * The browser's address, when a trusted reverse proxy in front of this app reports it. Vercel always does, and
+ * overwrites any X-Forwarded-For the visitor sent. Without it every visitor is one address to the API, sharing one
+ * rate limit and one failed-sign-in budget.
+ */
+export function clientIp(h: { get(name: string): string | null }): string {
+  return process.env.TRUST_PROXY === '1' || !!process.env.VERCEL
     ? (h.get('x-forwarded-for')?.split(',').at(-1)?.trim() ?? '')
     : '';
 }

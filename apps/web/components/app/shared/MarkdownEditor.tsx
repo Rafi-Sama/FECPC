@@ -35,7 +35,8 @@ export function excerptFromMarkdown(md: string, maxLen = 140): string {
   return flat.length > maxLen ? flat.slice(0, maxLen - 1).trimEnd() + '…' : flat;
 }
 
-const SAFE_URL = /^(https?:\/\/|\/)/i;
+// Web links, or paths on this site (not //host, which would leave it).
+const SAFE_URL = /^(https?:\/\/|\/(?![/\\]))/i;
 
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   const out: React.ReactNode[] = [];

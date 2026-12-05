@@ -131,7 +131,7 @@ export const cleanEmailHtml = (html: string) =>
     )
     .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(
-      /(href|src|action|formaction|background)\s*=\s*(["']?)\s*(javascript|vbscript|data:text\/html)\s*:/gi,
+      /(href|src|action|formaction|background)\s*=\s*(["']?)\s*(javascript\s*:|vbscript\s*:|data:text\/html)/gi,
       '$1=$2#',
     );
 

@@ -1,7 +1,8 @@
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import type { RecruitPublic } from '@fecpc/contracts';
 import ApplyForm from '@/components/site/ApplyForm';
-import { apiFetch, toApi } from '@/lib/api';
+import { apiFetch, clientIp, toApi } from '@/lib/api';
 import { site } from '@/lib/site';
 
 export const metadata = { title: 'Apply', robots: { index: false } };
@@ -19,7 +20,7 @@ const when = (iso: string) =>
 export default async function Apply({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const res = await apiFetch(`/v1/recruit/${encodeURIComponent(token)}`, {
-    headers: toApi(),
+    headers: toApi(clientIp(await headers())), // each visitor counts against their own rate limit
   }).catch(() => null);
   if (res?.status === 404) notFound();
   const link = res?.ok ? ((await res.json()) as RecruitPublic) : null;
