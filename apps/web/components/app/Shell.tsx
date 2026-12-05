@@ -551,7 +551,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     '/run/treasury': canFully(s.roles, 'payments.verify')
       ? (office.queue ?? []).filter((q) => q.status === 'pending' && !q.mine).length
       : 0,
-    '/run/desk': Object.values(s.apps).filter((x) => x === 'pending').length,
+    '/run/desk': office.recruit?.pending ?? 0,
   };
   const unread = badge['/inbox'];
   // Sidebar tags: [text, hot]. Hot ones stay visible as a dot when the sidebar is a rail.

@@ -1,4 +1,5 @@
 'use client';
+import './shared.styles.css';
 // The one kudos button. Kudos are permanent: once given it stays pressed. Giving shows the XP the giver earns,
 // rising gently from the button; the receiver earns too (see XP rules). No counts: kudos are a gesture, not a score.
 import { useState, type CSSProperties } from 'react';

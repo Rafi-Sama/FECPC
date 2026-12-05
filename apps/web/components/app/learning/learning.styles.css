@@ -1,0 +1,367 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .ln-courses {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+  }
+
+  .ln-course:hover {
+    transform: translate(-3px, -3px);
+    box-shadow: 5px 5px 0 var(--line2);
+  }
+
+  .ln-cv {
+    position: relative;
+    height: 86px;
+    border-bottom: 1.5px solid var(--line2);
+    overflow: hidden;
+  }
+
+  .ln-cv svg {
+    position: absolute;
+    right: 14px;
+    bottom: -10px;
+    opacity: 0.9;
+    transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .ln-course:hover .ln-cv svg {
+    transform: rotate(-8deg) scale(1.1);
+  }
+
+  .ln-cv-tags {
+    position: absolute;
+    top: 12px;
+    left: 14px;
+    display: flex;
+    gap: 6px;
+  }
+
+  .ln-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 7px;
+    font:
+      600 12px var(--mono),
+      monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .ln-tag.dark {
+    background: #0b0b0b;
+    color: #fff;
+  }
+
+  .ln-tag.light {
+    background: #fff;
+    color: #0b0b0b;
+  }
+
+  .ln-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+  }
+
+  .ln-by-l {
+    display: block;
+    font-size: 12px;
+  }
+
+  .ln-by {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 5px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .ln-title {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  .ln-desc {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--mut);
+  }
+
+  .ln-actions {
+    margin-top: auto;
+    padding-top: 6px;
+    display: flex;
+    gap: 6px;
+  }
+
+  .ln-open {
+    flex: 1;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .ln-steps-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .ln-steps {
+    flex: 1;
+    display: flex;
+    gap: 4px;
+  }
+
+  .ln-steps .cur {
+    background: var(--acc);
+  }
+
+  .ln-steps .ok {
+    background: var(--tone-good);
+  }
+
+  .ln-steps .no {
+    background: var(--tone-urgent);
+  }
+
+  .ln-card {
+    padding: 32px;
+  }
+
+  .ln-q {
+    margin: 0 0 24px;
+    font-size: 26px;
+    line-height: 1.25;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .ln-opts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ln-opt:hover:not([disabled]) {
+    border-color: var(--ink);
+    transform: translateX(3px);
+  }
+
+  .ln-opt[disabled] {
+    cursor: default;
+  }
+
+  .ln-opt > :not(.ln-sweep) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .ln-key {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid var(--line2);
+    font:
+      600 12px var(--mono),
+      monospace;
+  }
+
+  .ln-opt.right {
+    border-color: var(--tone-good);
+  }
+
+  .ln-opt.right .ln-sweep {
+    background: var(--ok-soft);
+  }
+
+  .ln-opt.right .ln-key {
+    background: var(--tone-good);
+    border-color: var(--tone-good);
+    color: #fff;
+  }
+
+  .ln-opt.wrong {
+    border-color: var(--tone-urgent);
+    animation: ln-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+
+  .ln-opt.wrong .ln-sweep {
+    background: color-mix(in srgb, var(--tone-urgent) 12%, var(--panel));
+  }
+
+  .ln-opt.wrong .ln-key {
+    background: var(--tone-urgent);
+    border-color: var(--tone-urgent);
+    color: #fff;
+  }
+
+  .ln-opt.dim {
+    opacity: 0.55;
+  }
+
+  .ln-mark {
+    font:
+      700 12px var(--mono),
+      monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .ln-mark.ok {
+    color: var(--tone-good);
+  }
+
+  .ln-mark.no {
+    color: var(--tone-urgent);
+  }
+
+  .ln-why svg {
+    flex: none;
+    margin-top: 2px;
+  }
+
+  .ln-why p {
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--mut);
+  }
+
+  .ln-next {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 20px;
+  }
+
+  .ln-done {
+    text-align: center;
+    padding: 40px 32px 28px;
+  }
+
+  .ln-score {
+    margin-top: 4px;
+    font-size: 64px;
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+  }
+
+  .ln-score span {
+    font-size: 32px;
+    color: var(--dim);
+  }
+
+  .ln-review {
+    margin-top: 24px;
+    text-align: left;
+  }
+
+  .ln-rvw {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+    font-size: 15px;
+  }
+
+  .ln-rvw-m {
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font:
+      700 12px var(--mono),
+      monospace;
+  }
+
+  .ln-rvw-m.ok {
+    background: var(--tone-good);
+  }
+
+  .ln-rvw-m.no {
+    background: var(--tone-urgent);
+  }
+
+  .ln-streak {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 8px 0 14px;
+    font-size: 40px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+
+  .ln-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .ln-week span.on {
+    background: var(--acc);
+  }
+
+  .ln-board {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    font-size: 14px;
+  }
+
+  .ln-board .shx-mono:first-child {
+    width: 16px;
+  }
+
+  .ln-board.me {
+    font-weight: 600;
+  }
+
+  .ln-cont {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .ln-cont:hover .font-semibold {
+    color: var(--acc);
+  }
+
+  .ln-cont-i {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--acc) 14%, transparent);
+    color: var(--acc);
+  }
+
+  @media (max-width: 860px) {
+    .ln-card {
+      padding: 20px;
+    }
+    .ln-q {
+      font-size: 22px;
+    }
+  }
+}

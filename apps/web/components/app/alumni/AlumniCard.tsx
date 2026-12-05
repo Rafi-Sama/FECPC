@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import React, { useEffect, useRef, useState } from 'react';
 import type { AlumniSummary } from '@fecpc/contracts';
 import { HighlightMatch } from './HighlightMatch';
@@ -16,13 +17,16 @@ export function AlumniCard({
   readonly onToggleSave?: (id: string) => Promise<boolean | void>;
   readonly highlightQuery?: string;
 }) {
-  const [go, setGo] = useState(false);
+  // null until mounted; then how far across its row the card sits (0 left … 1 right), which staggers the shine.
+  const [go, setGo] = useState<number | null>(null);
 
   const wmRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      setGo(true);
+      const card = wmRef.current?.closest('article'),
+        row = card?.parentElement?.getBoundingClientRect();
+      setGo(card && row?.width ? (card.getBoundingClientRect().left - row.left) / row.width : 0);
     });
     return () => cancelAnimationFrame(frame);
   }, []);
@@ -84,21 +88,15 @@ export function AlumniCard({
 
   return (
     <article
-      className={`alumni-mini enter ${go ? 'go' : ''}`}
-      tabIndex={0}
-      role="button"
-      aria-label={`${alumnus.name}, batch ${alumnus.batch ?? 'alumni'}, ${location}. Open profile.`}
+      className={`alumni-mini enter ${go !== null ? 'go' : ''}`}
+      style={{ '--x': go ?? 0 } as React.CSSProperties}
+      aria-label={`${alumnus.name}, batch ${alumnus.batch ?? 'alumni'}, ${location}`}
+      // Keyboard and screen readers open the profile from the "View profile" link: an article cannot be a button.
       onClick={() => onOpenProfile(alumnus.id)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onOpenProfile(alumnus.id);
-        }
-      }}
     >
       {/* Banner */}
       <div
-        className="[background:var(--hero)] [color:var(--hero-ink)] h-[104px] relative overflow-hidden [border-bottom:2px_solid_var(--line2)] flex items-start p-[16px_20px] [&::after]:[content:''] [&::after]:absolute [&::after]:inset-0 [&::after]:pointer-events-none [&::after]:[background:linear-gradient(_100deg,transparent_40%,rgba(255,255,255,0.28)_50%,transparent_60%_)] [&::after]:[transform:translateX(-120%)]"
+        className="mini-ban [background:var(--hero)] [color:var(--hero-ink)] h-[104px] relative overflow-hidden [border-bottom:2px_solid_var(--line2)] flex items-start p-[16px_20px] [&::after]:[content:''] [&::after]:absolute [&::after]:inset-0 [&::after]:pointer-events-none [&::after]:[background:linear-gradient(_100deg,transparent_42%,rgba(255,255,255,0.45)_50%,transparent_58%_)] [&::after]:[transform:translateX(-120%)]"
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
       >
@@ -110,7 +108,7 @@ export function AlumniCard({
           {batchStr}
         </div>
         <div
-          className="relative z-1 [font-family:var(--mono,'JetBrains_Mono',monospace)] text-[11px] [font-weight:700] tracking-[0.08em] uppercase [background:#111] text-white p-[4px_8px] [box-shadow:2px_2px_0_rgba(0,0,0,0.35)]"
+          className="relative z-1 [font-family:var(--mono,'JetBrains_Mono',monospace)] text-[12px] [font-weight:700] tracking-[0.08em] uppercase [background:#111] text-white p-[4px_8px] [box-shadow:2px_2px_0_rgba(0,0,0,0.35)]"
           data-r
           style={{ '--i': 0 } as React.CSSProperties}
         >
@@ -210,7 +208,7 @@ export function AlumniCard({
           style={{ '--i': 8 } as React.CSSProperties}
         >
           <div
-            className={`flex items-center gap-2 [font-family:var(--mono,'JetBrains_Mono',monospace)] text-[11px] [font-weight:700] uppercase tracking-[0.05em] text-hi [&.closed]:text-dim [&_i]:w-[10px] [&_i]:h-[10px] [&_i]:[background:var(--acc)] [&_i]:inline-block [&_i]:flex-none [.alumni-mini:hover_&_i]:[animation:miniBlink_1.2s_step-end_infinite] [&.closed_i]:[background:var(--dim)] [&&&.closed_i]:[animation:none] ${alumnus.available_for_questions ? '' : 'closed'}`}
+            className={`flex items-center gap-2 [font-family:var(--mono,'JetBrains_Mono',monospace)] text-[12px] [font-weight:700] uppercase tracking-[0.05em] text-hi [&.closed]:text-dim [&_i]:w-[10px] [&_i]:h-[10px] [&_i]:[background:var(--acc)] [&_i]:inline-block [&_i]:flex-none [.alumni-mini:hover_&_i]:[animation:miniBlink_1.2s_step-end_infinite] [&.closed_i]:[background:var(--dim)] [&&&.closed_i]:[animation:none] ${alumnus.available_for_questions ? '' : 'closed'}`}
             title={alumnus.available_for_questions ? 'Open to questions' : 'Not taking questions'}
           >
             <i />
@@ -220,6 +218,7 @@ export function AlumniCard({
           <a
             className="mini-view"
             href={`#alumni-${alumnus.id}`}
+            aria-label={`View ${alumnus.name}'s profile`}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();

@@ -1,4 +1,5 @@
 'use client';
+import './inbox.styles.css';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { AppState, InboxTone } from '@fecpc/contracts';
@@ -67,19 +68,22 @@ export default function Inbox() {
       }
     >
       <div className="nt-page">
-        <div className="nt-tabs" role="tablist" aria-label="Filter">
-          {FILTERS.map(([label, f]) => (
-            <button
-              key={label}
-              role="tab"
-              aria-selected={filter === label}
-              className={filter === label ? 'ntab on' : 'ntab'}
-              onClick={() => setFilter(label)}
-            >
-              {label}
-              <span className="n">{inbox.filter((n) => f(n, isRead(n))).length}</span>
-            </button>
-          ))}
+        <div className="nt-tabs">
+          {/* `contents`: the tabs stay laid out in .nt-tabs, but the legend is not inside the tablist. */}
+          <div className="contents" role="tablist" aria-label="Filter">
+            {FILTERS.map(([label, f]) => (
+              <button
+                key={label}
+                role="tab"
+                aria-selected={filter === label}
+                className={filter === label ? 'ntab on' : 'ntab'}
+                onClick={() => setFilter(label)}
+              >
+                {label}
+                <span className="n">{inbox.filter((n) => f(n, isRead(n))).length}</span>
+              </button>
+            ))}
+          </div>
           <div className="nt-legend" aria-label="Notification colours">
             {(Object.keys(TONES) as InboxTone[]).map((t) => (
               <span key={t} data-tone={t}>
@@ -121,7 +125,7 @@ export default function Inbox() {
                     </span>
                     <div className="min-w-0">
                       <div className="nt-head">
-                        {!read && <span className="udot" aria-label="Unread" />}
+                        {!read && <span className="udot" role="img" aria-label="Unread" />}
                         {/* Opening a notification reads it. */}
                         <Link
                           href={n.href}

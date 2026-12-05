@@ -1,4 +1,5 @@
 'use client';
+import './shared.styles.css';
 import React, { useState } from 'react';
 
 /** Compact relative timestamp (e.g. "just now", "2h ago", "3d ago"). */

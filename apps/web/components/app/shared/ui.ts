@@ -1,3 +1,4 @@
+import './shared.styles.css';
 export const toastStack =
   'fixed right-5 bottom-5 z-90 flex flex-col gap-2 items-end pointer-events-none print:hidden! max-[861px]:bottom-18';
 

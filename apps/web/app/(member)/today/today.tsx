@@ -1,4 +1,5 @@
 'use client';
+import './today.styles.css';
 import {
   AnnouncementModal,
   type UnifiedAnnouncement,
@@ -633,7 +634,10 @@ export default function Today({
                     <span className="td-mono block">{next.id}</span>
                   </span>
                   {next.rating && (
-                    <span className="td-rating" style={{ color: rankFor(next.rating).color }}>
+                    <span
+                      className="td-rating"
+                      style={{ '--r': rankFor(next.rating).color } as React.CSSProperties}
+                    >
                       {next.rating}
                     </span>
                   )}

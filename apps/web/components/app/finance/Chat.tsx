@@ -1,4 +1,5 @@
 'use client';
+import './finance.styles.css';
 // Finance → a member's thread with the treasurer. The member opens it from My dues; whoever verifies payments answers
 // from the Messages tab. Opening a thread reads it on the server, which clears the matching inbox item.
 // shortcut: the inbox badge catches up on the store's next sync (tab focus or 3 minutes), not instantly

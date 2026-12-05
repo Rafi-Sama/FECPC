@@ -22,9 +22,9 @@ export function useInbox() {
   const { s, me, office } = useStore();
   const today = new Date().toLocaleDateString('en-CA');
   const approve = can(s.roles, 'expense.approve');
-  const apps = (office.recruit?.applicants ?? [])
-    .filter((a) => a.status === 'pending')
-    .sort((a, b) => b.at.localeCompare(a.at));
+  // The newest three pending; how many wait in all is `appsN`.
+  const apps = office.recruit?.latest ?? [];
+  const appsN = office.recruit?.pending ?? 0;
   const reqs = office.profileRequests ?? [];
   // The same rule as Finance → Expenses: pending ones, and passed-up ones for a full approver.
   const exps = approve
@@ -36,13 +36,13 @@ export function useInbox() {
   const late = (office.ops?.tasks ?? []).filter((t) => t.due && t.due < today && t.col !== 'Done');
   const failed = office.mail?.failed ?? [];
   const total =
-    apps.length +
+    appsN +
     reqs.length +
     exps.filter((x) => x.by !== me.id).length +
     pays.length +
     late.length +
     failed.length;
-  return { apps, reqs, exps, pays, late, failed, total, approve };
+  return { apps, appsN, reqs, exps, pays, late, failed, total, approve };
 }
 
 export function DeskInbox({ go, exp }: { go: (tab: string) => void; exp: boolean }) {
@@ -51,7 +51,7 @@ export function DeskInbox({ go, exp }: { go: (tab: string) => void; exp: boolean
   const openProfile = useOpenProfile();
   const decideApps = useDecideApplicants();
   const decideReq = useDecideRequest();
-  const { apps, reqs, exps, pays, late, failed, total } = useInbox();
+  const { apps, appsN, reqs, exps, pays, late, failed, total } = useInbox();
   const p = office.people;
   const dues = office.dues;
 
@@ -81,7 +81,7 @@ export function DeskInbox({ go, exp }: { go: (tab: string) => void; exp: boolean
           <Sect
             dot="var(--acc)"
             title="Applications"
-            n={apps.length}
+            n={appsN}
             side={<GoBtn onClick={() => go('Recruit')}>Review all →</GoBtn>}
           >
             {apps.slice(0, 3).map((a) => (

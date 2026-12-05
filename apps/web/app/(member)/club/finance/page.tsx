@@ -1,4 +1,5 @@
 'use client';
+import './finance.styles.css';
 
 import { useEffect, useMemo, useState } from 'react';
 import { Page, Seg } from '@/components/app/Shell';
@@ -354,7 +355,7 @@ function Fees() {
         return (
           <article className="finance-invoice" key={kind}>
             <div>
-              <h3>{label}</h3>
+              <h2>{label}</h2>
               <p className="finance-mono">{hint}</p>
             </div>
             <div className={financeInvoiceActionCls}>
@@ -759,7 +760,7 @@ export default function Finance() {
                 </header>
                 <article className="finance-invoice">
                   <div>
-                    <h3>Support the club</h3>
+                    <h2>Support the club</h2>
                     <p className="finance-mono">No fixed amount, no invoice.</p>
                   </div>
                   <div className={financeInvoiceActionCls}>
@@ -800,7 +801,7 @@ export default function Finance() {
                     return (
                       <article className={`finance-invoice ${invoiceState}`} key={invoice.id}>
                         <div>
-                          <h3>{invoice.label}</h3>
+                          <h2>{invoice.label}</h2>
                           <p>
                             <StatusTag status={payment?.status ?? 'due'} due={invoice.due} />{' '}
                             <span className="finance-mono">

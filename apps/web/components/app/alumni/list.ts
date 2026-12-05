@@ -19,6 +19,19 @@ export const BLOGS_FIRST = { action: 'listBlogPosts', sort: 'best', pageSize: 20
 /** The last first-page answer of a list, by its request body: its tab shows it at once while it refreshes. */
 export const seen = new Map<string, unknown>();
 
+/** A route's first page from the server: the request and its answer. */
+export type Seed = readonly [request: object, answer: unknown];
+
+/**
+ * What a tab shows first for `req`: this route's own server answer, else (in the browser only) the last one kept.
+ * On the server `seen` is shared by every request, so it is never read or written there.
+ */
+export function keptFirst<T>(req: object, seed?: Seed): T | undefined {
+  const key = JSON.stringify(req);
+  if (seed?.[1] && JSON.stringify(seed[0]) === key) return seed[1] as T;
+  return typeof window === 'undefined' ? undefined : (seen.get(key) as T | undefined);
+}
+
 /** Loads a first page into `seen` in the background, so its tab opens without waiting. */
 export function prefetch(body: object) {
   const req = JSON.stringify(body);

@@ -1,4 +1,5 @@
 'use client';
+import './ideas.styles.css';
 import { useOpenProfile } from '@/components/app/shared/ProfileProvider';
 import { useCallback, useEffect, useState } from 'react';
 import { SaveForm } from '@/components/app/SaveBar';

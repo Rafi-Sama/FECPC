@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import { KudosButton } from '@/components/app/shared/Kudos';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';

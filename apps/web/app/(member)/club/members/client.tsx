@@ -1,4 +1,5 @@
 'use client';
+import './members.styles.css';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';

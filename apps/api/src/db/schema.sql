@@ -1268,3 +1268,14 @@ alter table payments add constraint payments_via_check check (via in ('bKash','N
 -- Alumni desk: a job closed early leaves the Jobs board; an alumnus away until a date takes no questions until then.
 alter table alumni_jobs add column if not exists closed_at timestamptz;
 alter table users add column if not exists away_until date;
+
+-- Performance audit, December 2026: every member page reads its own payments (all statuses, so the partial
+-- user_id indexes do not serve it), and officer pages read the newest payments and applications pending-first.
+create index if not exists payments_user on payments (user_id);
+create index if not exists payments_queue on payments ((status <> 'pending'), id desc);
+create index if not exists applications_queue on applications ((status <> 'pending'), id desc);
+create index if not exists messages_kind on messages (kind, id desc);
+-- Event lists show each event's first three entrants and its roles.
+create index if not exists event_entries_event on event_entries (event_id, id);
+create index if not exists event_roles_event on event_roles (event_id);
+create index if not exists event_entries_taken on event_entries (event_id) where role_id is null and status in ('pending', 'approved');

@@ -1,4 +1,5 @@
 'use client';
+import './learning.styles.css';
 import { useState } from 'react';
 import type { Course } from '@fecpc/contracts';
 import { Avatar } from '@/components/pixel/Sprites';

@@ -1,4 +1,5 @@
 'use client';
+import './wiki.styles.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { canFully, xpRates, type WikiPage, type WikiSuggestion } from '@fecpc/contracts';

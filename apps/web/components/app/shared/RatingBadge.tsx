@@ -1,4 +1,5 @@
 'use client';
+import './shared.styles.css';
 import type { CSSProperties } from 'react';
 import { Avatar } from '@/components/pixel/Sprites';
 import { rankFor, type Rank } from '@fecpc/contracts';
@@ -69,6 +70,8 @@ export function AvatarRing({
     >
       {avatarUrl ? (
         <img
+          loading="lazy"
+          decoding="async"
           src={avatarUrl}
           alt=""
           width={size}

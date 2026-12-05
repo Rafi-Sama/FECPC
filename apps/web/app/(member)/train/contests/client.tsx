@@ -1,4 +1,5 @@
 'use client';
+import './contests.styles.css';
 import { useOpenProfile } from '@/components/app/shared/ProfileProvider';
 import { useEffect, useState } from 'react';
 import { rankFor, type ClubRounds } from '@fecpc/contracts';
@@ -111,7 +112,7 @@ function Upcoming({ up }: { up: ContestItem[] }) {
               style={{ background: k === 'all' ? 'var(--ink)' : KINDS[k][1] }}
             />
             {k === 'all' ? 'All' : KINDS[k][0]}
-            <span className="opacity-60">
+            <span className="opacity-80">
               {k === 'all' ? up.length : up.filter((c) => kindOf(c.name) === k).length}
             </span>
           </button>

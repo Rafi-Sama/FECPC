@@ -1,4 +1,5 @@
 'use client';
+import './xp.styles.css';
 // XP as a climb: the total is your altitude, each level a camp, the history a trail log of where the XP came from.
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';

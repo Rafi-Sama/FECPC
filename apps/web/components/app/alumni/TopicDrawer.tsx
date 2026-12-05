@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import { SaveForm } from '@/components/app/SaveBar';
 import React, { useEffect, useState } from 'react';
 import type { InterviewTopic, InterviewProblem } from '@fecpc/contracts';

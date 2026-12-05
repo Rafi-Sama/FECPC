@@ -48,15 +48,13 @@ export default function Treasury() {
 
   const waiting = (office.queue ?? []).filter((q) => stateOf(q) === 'waiting' && !q.mine);
   const forMe = (office.expenses ?? []).filter(canAct);
-  const dues = office.dues?.members ?? [];
-  const overdue = dues.filter((m) => m.overdue > 0);
   const unread = (threads.rows ?? []).filter((r) => r.unread > 0).length;
   const accounts = office.fund?.accounts.length ?? 0;
 
   const tabs: [Tab, number, boolean?][] = [
     ...(verify ? [['Payments', waiting.length, true] as [Tab, number, boolean]] : []),
     ...(approve ? [['Expenses', forMe.length, true] as [Tab, number, boolean]] : []),
-    ['Member dues', overdue.length],
+    ['Member dues', office.dues?.overdue ?? 0],
     ...(verify ? [['Messages', unread, true] as [Tab, number, boolean]] : []),
     ['Club fund', 0],
   ];
@@ -70,10 +68,7 @@ export default function Treasury() {
     .map((q) => q.at)
     .sort()[0]
     ?.slice(0, 10);
-  const since = overdue
-    .map((m) => m.since)
-    .filter(Boolean)
-    .sort()[0];
+  const { overdue = 0, owed = 0, since = null } = office.dues ?? {};
 
   return (
     <Page
@@ -110,15 +105,12 @@ export default function Treasury() {
           )}
           <button onClick={() => go('Member dues')}>
             <span className="label">Owed to the club</span>
-            <span className="v" style={overdue.length ? { color: 'var(--ws-bad)' } : undefined}>
-              {tk(dues.reduce((a, m) => a + m.owed, 0))}
+            <span className="v" style={overdue ? { color: 'var(--ws-bad)' } : undefined}>
+              {tk(owed)}
             </span>
-            <span
-              className="ws-help"
-              style={overdue.length ? { color: 'var(--ws-bad)' } : undefined}
-            >
-              {overdue.length
-                ? `${overdue.length} overdue${since ? ` since ${fmtDate(since)}` : ''}`
+            <span className="ws-help" style={overdue ? { color: 'var(--ws-bad)' } : undefined}>
+              {overdue
+                ? `${overdue} overdue${since ? ` since ${fmtDate(since)}` : ''}`
                 : 'nobody overdue'}
             </span>
           </button>

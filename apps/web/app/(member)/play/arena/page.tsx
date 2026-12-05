@@ -1,4 +1,5 @@
 'use client';
+import './arena.styles.css';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useStore } from '@/components/app/Store';
@@ -137,7 +138,15 @@ export default function Arena() {
         <div className="a-box">
           <div className="a-lbl">Club rank</div>
           <div className="v" style={{ color: 'var(--a-gold)' }}>
-            #{rank || '—'}
+            #
+            {members.length ? (
+              rank || '—'
+            ) : (
+              // The roster loads after the page: hold the rank's width so the box does not wrap later.
+              <span style={{ visibility: 'hidden' }}>
+                {'0'.repeat(String(counts.peopleCount).length)}
+              </span>
+            )}
             <small> /{counts.peopleCount}</small>
           </div>
         </div>
@@ -152,9 +161,16 @@ export default function Arena() {
           <Blocks v={lv.into} of={LEVEL} on="#FFD23F" />
         </Link>
         <div className="a-box">
-          <div className="a-lbl">Daily cleared{reset && ` · resets ${reset}`}</div>
+          <div className="a-lbl">
+            Daily cleared
+            {/* Kept in the layout before the time is known, so the label does not wrap later and push the page. */}
+            <span style={reset ? undefined : { visibility: 'hidden' }}>
+              {` · resets ${reset || '0h 00m'}`}
+            </span>
+          </div>
           <div
             className="a-hearts"
+            role="img"
             aria-label={`${potd.filter((p) => synced.has(p.id)).length} of ${potd.length} cleared`}
           >
             {potd.map((p) => (

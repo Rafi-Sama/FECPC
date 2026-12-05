@@ -1,4 +1,5 @@
 'use client';
+import './members.styles.css';
 import { RANKS, RANK_TITLES, UNRATED_RANK } from '@fecpc/contracts';
 
 export type MemberFilterState = {

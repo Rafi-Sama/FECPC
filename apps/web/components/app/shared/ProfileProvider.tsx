@@ -1,4 +1,5 @@
 'use client';
+import './shared.styles.css';
 import dynamic from 'next/dynamic';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { useStore } from '@/components/app/Store';

@@ -3386,6 +3386,8 @@ export async function listAlumniJobs(
     src?: string;
     source?: string;
     offset?: number;
+    /** One job by id (a shared link), under the same visibility rules as the list. */
+    id?: number;
   } = {},
 ): Promise<{ jobs: AlumniJob[]; total: number }> {
   const conditions: string[] = [
@@ -3394,6 +3396,12 @@ export async function listAlumniJobs(
   ];
   const params: unknown[] = [viewerId];
   let pIdx = 2;
+
+  if (Number.isSafeInteger(input.id)) {
+    conditions.push(`j.id = $${pIdx}`);
+    params.push(input.id);
+    pIdx++;
+  }
 
   const src = input.src || input.source;
   if (src === 'manual' || src === 'fetched') {
@@ -3708,7 +3716,6 @@ export async function listBlogPosts(
   const rows = (
     await db.query(
       `select b.id, b.author_id, b.slug, b.title, b.subtitle, b.excerpt, left(b.body_md, 400) as body_md,
-         array_length(regexp_split_to_array(btrim(b.body_md), '\\s+'), 1) as words,
          b.cover_url, b.tags, b.status, b.published_at, b.views, b.created_at, b.updated_at,
          u.name as author_name,
          coalesce(nullif(u.cf_handle, ''), u.handle) as author_handle,
@@ -3733,12 +3740,21 @@ export async function listBlogPosts(
     )
   ).rows;
   const tags = tagRows.map((r) => String(r.tag)).filter(Boolean);
+  // Counted for this page only: in the list query PostgreSQL split every post's body before the limit (0.8 s).
+  const words = new Map(
+    (
+      await db.query(
+        `select id, array_length(regexp_split_to_array(btrim(body_md), '\\s+'), 1) words from blog_posts where id = any($1)`,
+        [rows.map((r) => r.id)],
+      )
+    ).rows.map((r: { id: number; words: number | null }) => [r.id, r.words]),
+  );
 
   // A list carries the first 400 characters of each post (cards show an excerpt); getBlogPost has the whole post.
-  const posts = rows.map(({ words, ...r }) => ({
+  const posts = rows.map((r) => ({
     ...r,
     tags: Array.isArray(r.tags) ? r.tags : [],
-    read_time_min: Math.max(1, Math.round((words ?? 0) / 200)),
+    read_time_min: Math.max(1, Math.round((words.get(r.id) ?? 0) / 200)),
   })) as BlogPost[];
 
   return { posts, total, tags };

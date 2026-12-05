@@ -27,6 +27,7 @@ import {
   type Who,
 } from '@fecpc/contracts';
 import type {
+  Applicant,
   DuesMember,
   AppState,
   Expense,
@@ -39,7 +40,7 @@ import type {
 import * as data from './office-data.ts';
 import { sheet } from '@fecpc/content/member-area';
 import { face, pool, type Db } from './db.ts';
-import { JOINED } from './rules.ts';
+import { JOINED, need, ROLES } from './rules.ts';
 import { listRecentMilestones } from './milestones.ts';
 
 export const TZ = 'Asia/Dhaka';
@@ -172,13 +173,6 @@ const SHARED = `
 select
   (select coalesce(json_object_agg(key, n), '{}') from (select key, count(*)::int n from attendance where key like 'vol:%' group by 1) x) as c_vol,
   (select coalesce(json_agg(json_build_array(poll_id, option, n)), '[]') from (select poll_id, option, count(*)::int n from votes where poll_id in (select 'poll:' || id from club_polls order by id desc limit 50) group by 1, 2) x) as c_votes,
-  (select coalesce(json_object_agg('member:' || owner, n), '{}') from (select owner, count(*)::int n from (
-      select substr(r.target, 8) as owner from reactions r where r.target like 'member:%'
-      union all
-      select i.user_id from reactions r join ideas i on i.id = substr(r.target, 6)::int where r.target ~ '^idea:[0-9]{1,9}$'
-      union all
-      select m.user_id from milestone_kudos mk join milestones m on m.id = mk.milestone_id where mk.user_id <> m.user_id
-    ) k group by owner) x) as c_kudos,
   (select coalesce(json_object_agg(pid, n), '{}') from (select pid, count(*)::int n from users, jsonb_array_elements_text(coalesce(progress -> 'solved', '[]')) pid where not system and not suspended and pid = any($1::text[]) group by 1) x) as c_solved,
   (select coalesce(json_object_agg(announcement_id, n), '{}') from (select announcement_id, count(*)::int n from announcement_reads where announcement_id in (select 'an:' || id from announcements order by id desc limit 50) group by 1) x) as c_ann_reads,
   (select count(*)::int from users where role = 'alumni' and not system and not suspended) as c_alumni,
@@ -256,6 +250,9 @@ select (now() at time zone '${TZ}')::date, row_number() over (), id from (
   limit 5) x
 where not exists (select 1 from learning_quiz_daily_picks where quiz_date = (now() at time zone '${TZ}')::date)
 on conflict do nothing`;
+const APPLICANT = `json_build_object('id', a.id::text, 'link', a.link_id, 'name', a.name, 'sid', a.sid, 'dept', a.dept, 'batch', a.batch,
+      'email', a.email, 'phone', a.phone, 'cf', a.cf, 'why', a.why, 'answers', a.answers, 'src', a.src, 'status', a.status, 'reason', a.decline_reason,
+      'decidedBy', d.name, 'photo', a.photo is not null, 'at', a.created_at)`;
 const OFFICE = `
 select
   case when $1 then (select coalesce(json_agg(json_build_object('id', 'PAY-' || p.id, 'name', u.name, 'label', p.label, 'amount', p.amount, 'via', p.via, 'paidTo', p.paid_to, 'trx', p.trx,
@@ -263,10 +260,9 @@ select
       'user', p.user_id, 'note', p.note, 'decidedBy', d.name, 'decidedAt', p.decided_at) order by (p.status <> 'pending'), case when p.status = 'pending' then p.id end, p.id desc), '[]')
     from (select * from payments order by (status <> 'pending'), id desc limit 500) p join users u on u.id = p.user_id left join users d on d.id = p.decided_by) end as queue,
   case when $2 then (select coalesce(json_agg(${EXPENSE} order by e.id desc), '[]') from (select * from expenses order by id desc limit 200) e join users w on w.id = e.by) end as expenses,
-  case when $3 then (select coalesce(json_agg(json_build_object('id', a.id::text, 'link', a.link_id, 'name', a.name, 'sid', a.sid, 'dept', a.dept, 'batch', a.batch,
-      'email', a.email, 'phone', a.phone, 'cf', a.cf, 'why', a.why, 'answers', a.answers, 'src', a.src, 'status', a.status, 'reason', a.decline_reason,
-      'decidedBy', d.name, 'photo', a.photo is not null, 'at', a.created_at) order by (a.status <> 'pending'), a.id desc), '[]')
-    from (select * from applications order by (status <> 'pending'), id desc limit 1000) a left join users d on d.id = a.decided_by) end as apps,
+  case when $3 then (select coalesce(json_agg(${APPLICANT} order by a.id desc), '[]')
+    from (select * from applications where status = 'pending' order by id desc limit 3) a left join users d on d.id = a.decided_by) end as latest,
+  case when $3 then (select count(*)::int from applications where status = 'pending') end as applied,
   case when $3 then (select coalesce(json_agg(json_build_object('id', l.id, 'token', l.token, 'title', l.title, 'batch', l.batch, 'form', l.form,
       'closes', l.closes_at, 'open', l.closes_at > now(), 'by', w.name, 'at', l.created_at,
       'mail', case when l.mail_html is null then null else json_build_object('subject', l.mail_subject, 'html', l.mail_html) end,
@@ -278,10 +274,11 @@ select
   case when $5 then (select coalesce(json_agg(json_build_object('body', body, 'at', created_at) order by id desc), '[]') from (select * from messages where kind = 'feedback' order by id desc limit 100) m) end as feedback`;
 
 // Real money movements: verified payments in, approved expenses out. The ledger rows only for finance roles.
-// Real money and the committee's own records. $1 finance roles, $2 the member, $3 committee.
-const MONEY = `
-with term as (select date_trunc('year', now() at time zone '${TZ}')
-  + case when extract(month from now() at time zone '${TZ}') >= 7 then interval '6 months' else interval '0' end as since)
+const TERM = `with term as (select date_trunc('year', now() at time zone '${TZ}')
+  + case when extract(month from now() at time zone '${TZ}') >= 7 then interval '6 months' else interval '0' end as since)`;
+// The club's money, the same for everyone who sees it: built once per SHARED_TTL_MS (clubMoney).
+const CLUB_MONEY = `
+${TERM}
 select
   (select coalesce(sum(amount), 0) from payments where status = 'verified')::int
     - (select coalesce(sum(amount), 0) from expenses where status = 'approved')::int as net,
@@ -295,10 +292,16 @@ select
   (select coalesce(json_agg(json_build_object('cat', category, 'amount', amount) order by amount desc), '[]') from (
     select e.category, sum(e.amount)::int amount from expenses e, term
     where e.status = 'approved' and e.created_at at time zone '${TZ}' >= since group by 1) x) as term_cats,
-  (select json_agg(json_build_object('month', to_char(m, 'YYYY-MM'),
-      'in', (select coalesce(sum(amount), 0)::int from payments where status = 'verified' and date_trunc('month', created_at at time zone '${TZ}') = m),
-      'out', (select coalesce(sum(amount), 0)::int from expenses where status = 'approved' and date_trunc('month', created_at at time zone '${TZ}') = m)) order by m)
-    from generate_series(date_trunc('month', now() at time zone '${TZ}') - interval '5 months', date_trunc('month', now() at time zone '${TZ}'), interval '1 month') m) as flow,
+  (select json_agg(json_build_object('month', to_char(m, 'YYYY-MM'), 'in', coalesce(i.t, 0), 'out', coalesce(o.t, 0)) order by m)
+    from generate_series(date_trunc('month', now() at time zone '${TZ}') - interval '5 months', date_trunc('month', now() at time zone '${TZ}'), interval '1 month') m
+    left join (select date_trunc('month', created_at at time zone '${TZ}') mm, sum(amount)::int t from payments
+      where status = 'verified' and created_at >= (date_trunc('month', now() at time zone '${TZ}') - interval '5 months') at time zone '${TZ}' group by 1) i on i.mm = m
+    left join (select date_trunc('month', created_at at time zone '${TZ}') mm, sum(amount)::int t from expenses
+      where status = 'approved' and created_at >= (date_trunc('month', now() at time zone '${TZ}') - interval '5 months') at time zone '${TZ}' group by 1) o on o.mm = m) as flow`;
+
+// What each member sees of the club's records. $1 finance roles, $2 the member, $3 committee.
+const MONEY = `
+select
   case when $1 then (select coalesce(json_agg(x order by x.date desc, x.what), '[]') from (
     (select to_char(created_at at time zone '${TZ}', 'YYYY-MM-DD') as date, label || ' · PAY-' || id as what, 'Dues' as cat, amount as amt
       from payments where status = 'verified' order by id desc limit 100)
@@ -328,7 +331,15 @@ type Raw = Roster & {
 
 const ROSTER_ALL = `
 select u.role, (select p.roles from post_roles p where p.post = u.post) as post_roles,
-  (select coalesce(json_agg(${ROSTER} order by rating desc, id), '[]') from users) as members
+  (select coalesce(json_agg(${ROSTER} order by rating desc, id), '[]') from users) as members,
+  -- Every kudos each member received: on their profile, their ideas and their milestones.
+  (select coalesce(json_object_agg(owner, n), '{}') from (select owner, count(*)::int n from (
+      select substr(r.target, 8) as owner from reactions r where r.target like 'member:%'
+      union all
+      select i.user_id from reactions r join ideas i on i.id = substr(r.target, 6)::int where r.target ~ '^idea:[0-9]{1,9}$'
+      union all
+      select m.user_id from milestone_kudos mk join milestones m on m.id = mk.milestone_id where mk.user_id <> m.user_id
+    ) k group by owner) x) as kudos
 from users u where u.id = $1 and not u.suspended`;
 
 /**
@@ -339,7 +350,8 @@ export async function loadRoster(db: Db, userId: string): Promise<Roster[] | nul
   const row = (await db.query(ROSTER_ALL, [userId])).rows[0];
   if (!row) return null;
   const role = row.role as Role,
-    admin = isAdmin([role, ...((row.post_roles as Role[] | null) ?? [])]);
+    admin = isAdmin([role, ...((row.post_roles as Role[] | null) ?? [])]),
+    kudos = row.kudos as Record<string, number>;
   // The operator account is listed only for a Super Admin, who is the only one able to act on it.
   return (
     (row.members as Raw[])
@@ -347,6 +359,7 @@ export async function loadRoster(db: Db, userId: string): Promise<Roster[] | nul
       // Emails only for the Super Admin, who appoints the President by email.
       .map(({ system: _s, roleKey, suspended, pending, email, seen, ...m }) => ({
         ...m,
+        ...(kudos[m.id] ? { kudos: kudos[m.id] } : {}),
         ...(admin ? { roleKey, suspended, pending, seen } : {}),
         ...(role === 'super_admin' ? { email } : {}),
       }))
@@ -355,22 +368,50 @@ export async function loadRoster(db: Db, userId: string): Promise<Roster[] | nul
 
 // What is the same for every member (the roster, by what a role may see, and the club-wide part of the state) is
 // built once and kept briefly, so a 304, a second member or a page view does not recompute it. Every action and
-// judge sync clears it (forgetShared); other members' changes show within SHARED_TTL_MS.
-// shortcut: per-process cache, so another API instance can serve data up to SHARED_TTL_MS old; keep a version
+// judge sync clears it (forgetShared); other members' changes show within SHARED_TTL_MS. Up to STALE_MS old, a
+// copy still answers at once while its rebuild runs: the first view after a quiet spell does not wait for it.
+// shortcut: per-process cache, so another API instance can serve data up to STALE_MS old once; keep a version
 // number in the database if the API runs on more than one instance.
 const SHARED_TTL_MS = 10_000;
-let rosterViews: { at: number; views: Map<string, { body: string; tag: string }> } | null = null;
-let club: { at: number; row: Record<string, unknown> } | null = null;
-export const forgetShared = () => void ((rosterViews = null), (club = null));
+const STALE_MS = 60_000;
+const kept = new Map<string, { at: number; v: Promise<unknown> }>();
+let gen = 0;
+export const forgetShared = () => void (gen++, kept.clear());
+
+/** Club-wide `make(db)`, built once per SHARED_TTL_MS (never inside a transaction, which may hold uncommitted
+ *  writes). Callers at the same moment share one build. */
+function once<T>(key: string, db: Db, make: (db: Db) => Promise<T>): Promise<T> {
+  if (db !== pool()) return make(db);
+  const k = kept.get(key);
+  const age = k ? Date.now() - k.at : Infinity;
+  if (age <= SHARED_TTL_MS) return k!.v as Promise<T>;
+  const g = gen;
+  const v = make(db);
+  const entry = { at: Date.now(), v };
+  if (age <= STALE_MS) {
+    k!.at = entry.at; // one rebuild at a time
+    v.then(
+      () => g === gen && kept.set(key, entry),
+      () => {},
+    );
+    return k!.v as Promise<T>;
+  }
+  kept.set(key, entry);
+  v.catch(() => kept.get(key) === entry && kept.delete(key));
+  return v;
+}
+
+/** The club-wide money columns (CLUB_MONEY). */
+const clubMoney = (db: Db) =>
+  once('money', db, async (d) => (await d.query(CLUB_MONEY)).rows[0] as Record<string, unknown>);
 
 /** The club-wide columns of the state. Never cached inside a transaction, which may hold uncommitted writes. */
-async function sharedState(db: Db) {
-  const fresh = club && Date.now() - club.at <= SHARED_TTL_MS;
-  if (fresh && db === pool()) return club!.row;
-  const row = (await db.query(SHARED, [CORE_IDS])).rows[0] as Record<string, unknown>;
-  if (db === pool()) club = { at: Date.now(), row };
-  return row;
-}
+const sharedState = (db: Db) =>
+  once(
+    'club',
+    db,
+    async (d) => (await d.query(SHARED, [CORE_IDS])).rows[0] as Record<string, unknown>,
+  );
 
 /** The roster response body and its ETag for `userId`'s view, or null when the account is gone or suspended. */
 export async function rosterJson(db: Db, userId: string) {
@@ -389,14 +430,10 @@ export async function rosterJson(db: Db, userId: string) {
       : isAdmin([who.role, ...((who.post_roles as Role[] | null) ?? [])])
         ? 'admin'
         : 'member';
-  if (!rosterViews || Date.now() - rosterViews.at > SHARED_TTL_MS)
-    rosterViews = { at: Date.now(), views: new Map() };
-  const cached = rosterViews.views.get(view);
-  if (cached) return cached;
-  const body = JSON.stringify({ members: (await loadRoster(db, userId)) ?? [] });
-  const out = { body, tag: `"${createHash('sha1').update(body).digest('base64url')}"` };
-  rosterViews.views.set(view, out);
-  return out;
+  return once(`roster:${view}`, db, async (d) => {
+    const body = JSON.stringify({ members: (await loadRoster(d, userId)) ?? [] });
+    return { body, tag: `"${createHash('sha1').update(body).digest('base64url')}"` };
+  });
 }
 
 /**
@@ -505,15 +542,15 @@ export async function loadState(
       (off.queue ?? []).map((q: { id: string; status: string }) => [q.id, q.status]),
     ),
     exp: decided(expenses),
-    apps: Object.fromEntries(
-      (off.apps ?? []).map((a: { id: string; status: string }) => [a.id, a.status]),
-    ),
   };
 
   const members = roster ? ((await loadRoster(db, userId)) ?? []) : [];
   const { pending: _p, ...me } = raw;
 
-  const money = (await db.query(MONEY, [seesMoney(roles), userId, committee])).rows[0];
+  const money = {
+    ...(await clubMoney(db)),
+    ...(await db.query(MONEY, [seesMoney(roles), userId, committee])).rows[0],
+  };
   // A waiver granted before the feature was removed settles its invoice, unless a payment already did.
   for (const w of money.waived as {
     invoice: string;
@@ -541,9 +578,19 @@ export async function loadState(
       ledger: [...money.ledger, ...data.ledger],
       budgets: money.budgets,
     };
-  if (seesMoney(roles)) office.dues = await duesSummary(db, fees, money.since);
+  if (seesMoney(roles)) {
+    // Each member's standing is its own query (duesMembers): at 5,000 members it is 1 MB.
+    const { members, ...d } = await duesOf(db);
+    const late = members.filter((m) => m.overdue > 0);
+    office.dues = {
+      ...d,
+      overdue: late.length,
+      owed: members.reduce((a, m) => a + m.owed, 0),
+      since: late.map((m) => m.since!).sort()[0] ?? null,
+    };
+  }
   if (caps.exp) office.expenses = expenses;
-  if (caps.apps) office.recruit = { links: off.links, applicants: off.apps };
+  if (caps.apps) office.recruit = { links: off.links, pending: off.applied, latest: off.latest };
   if (caps.apps || caps.feedback) office.mail = await mailStatus(db);
   if (canFully(roles, 'member.editDetails'))
     office.profileRequests = (
@@ -567,7 +614,7 @@ export async function loadState(
     ) ||
     canFully(roles, 'member.editDetails')
   )
-    office.people = await peopleSummary(db);
+    office.people = await once('people', db, peopleSummary);
   if (committee)
     office.ops = {
       tasks: money.tasks,
@@ -821,12 +868,13 @@ export async function loadState(
       href: '/run/treasury/expenses',
       tone: 'action',
     });
-  const applied = (off.apps ?? []).filter((a: { status: string }) => a.status === 'pending');
+  // Every applicant is its own query (applicants); the state has the count and the newest three pending.
+  const applied = off.latest ?? [];
   if (applied.length)
     inbox.push({
       id: `n:app:${applied[0].id}`,
       cat: 'Admin',
-      text: `${applied.length} application${applied.length > 1 ? 's' : ''} to review`,
+      text: `${off.applied} application${off.applied > 1 ? 's' : ''} to review`,
       href: '/run/desk/recruit',
       at: applied[0].at ?? null,
       tone: 'action',
@@ -875,7 +923,6 @@ export async function loadState(
     members,
     counts: {
       vol: row.c_vol,
-      kudos: row.c_kudos,
       votes,
       solved: row.c_solved,
       annReads: row.c_ann_reads,
@@ -971,8 +1018,40 @@ async function peopleSummary(db: Db): Promise<PeopleSummary> {
   };
 }
 
+/** Club-wide, so built once per SHARED_TTL_MS like the shared state. */
+const duesOf = (db: Db) =>
+  once('dues', db, async (d) => {
+    const club = (await sharedState(d)).club as Record<string, unknown>;
+    return duesSummary(
+      d,
+      feesOf({
+        [FEE_KEYS.term]: club['kv:' + FEE_KEYS.term],
+        [FEE_KEYS.post]: club['kv:' + FEE_KEYS.post],
+      }),
+    );
+  });
+
+/** Every applicant, pending first, for roles that decide applications (Run → Desk → Recruit). */
+export async function applicants(db: Db, id: string) {
+  const me = (await db.query(`select ${ROLES} from users where id = $1 and not suspended`, [id]))
+    .rows[0];
+  need(me && can(me.roles, 'application.approve'), 'Your role cannot review applications.');
+  return (
+    await db.query(`select coalesce(json_agg(${APPLICANT} order by (a.status <> 'pending'), a.id desc), '[]') list
+      from (select * from applications order by (status <> 'pending'), id desc limit 1000) a left join users d on d.id = a.decided_by`)
+  ).rows[0].list as Applicant[];
+}
+
+/** Every member's dues standing, for finance roles (Run → Treasury → Member dues). */
+export async function duesMembers(db: Db, id: string) {
+  const me = (await db.query(`select ${ROLES} from users where id = $1 and not suspended`, [id]))
+    .rows[0];
+  need(me && seesMoney(me.roles), 'Only finance roles see member dues.');
+  return (await duesOf(db)).members;
+}
+
 /** Who is paid up for their current period, counted per account id over every live payment. */
-async function duesSummary(db: Db, fees: { term: number; post: number }, since: string) {
+async function duesSummary(db: Db, fees: { term: number; post: number }) {
   const people = (
     await db.query(
       `select id, name, member_no no, batch, to_char(created_at at time zone '${TZ}', 'YYYY-MM-DD') joined, to_char(post_since, 'YYYY-MM-DD') post_since
@@ -1015,9 +1094,8 @@ async function duesSummary(db: Db, fees: { term: number; post: number }, since: 
   };
   const gifts = (
     await db.query(
-      `select coalesce(sum(amount), 0)::int amount, count(*)::int count from payments
-       where status = 'verified' and invoice_id like 'GIFT-%' and created_at at time zone '${TZ}' >= $1::date`,
-      [since],
+      `${TERM} select coalesce(sum(amount), 0)::int amount, count(*)::int count from payments, term
+       where status = 'verified' and invoice_id like 'GIFT-%' and created_at at time zone '${TZ}' >= since`,
     )
   ).rows[0] as { amount: number; count: number };
   // Each member's standing across every billed period, so officers see who owes, how much and since when.

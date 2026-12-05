@@ -24,6 +24,7 @@ import { useConfirm, usePrompt } from '../shared/PromptDialog';
 import { AddMemberModal } from '../members/AddMemberModal';
 import { CAP_GROUPS } from './ui';
 import { ago, Cbx, Drawer } from './parts';
+import { useMore } from '@/components/site/More';
 
 const ST = [
   ['All', ''],
@@ -106,7 +107,9 @@ export function Members() {
   const rows = base.filter((m) => st === 'All' || statusOf(m) === st);
   const picked = rows.filter((m) => sel.has(m.id));
   const toAlumni = picked.filter((m) => rights(m).alumni);
-  const allOn = rows.length > 0 && picked.length === rows.length;
+  // A club has thousands of accounts: 100 rows at a time keeps the page responsive.
+  const [shown, more] = useMore(rows, 100);
+  const allOn = shown.length > 0 && shown.every((m) => sel.has(m.id));
   const cur = members.find((m) => m.id === open);
   const toggle = (id: string) =>
     setSel((p) => {
@@ -187,7 +190,7 @@ export function Members() {
           <Cbx
             on={allOn}
             label="Select all shown"
-            onClick={() => setSel(allOn ? new Set() : new Set(rows.map((m) => m.id)))}
+            onClick={() => setSel(allOn ? new Set() : new Set(shown.map((m) => m.id)))}
           />
           <span>Member</span>
           <span className="hx">Role · post</span>
@@ -195,7 +198,7 @@ export function Members() {
           <span>Status</span>
           <span />
         </div>
-        {rows.map((m) => {
+        {shown.map((m) => {
           const r = rights(m),
             stat = statusOf(m);
           return (
@@ -242,6 +245,7 @@ export function Members() {
           </p>
         )}
       </div>
+      {more && <div className="flex justify-center">{more}</div>}
 
       {picked.length > 0 && (
         <div className="ws-bulk" role="region" aria-label="Bulk actions">

@@ -1,0 +1,39 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .shx-sync {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono), monospace;
+  }
+
+  .shx-sync .spin {
+    animation: td-rot 0.8s linear infinite;
+  }
+
+  .core-row {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .core-open::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .core-row > input {
+    position: relative;
+    z-index: 1;
+  }
+
+  .core-row {
+    margin-inline: -8px;
+    padding-inline: 8px !important;
+    transition: background 0.15s;
+  }
+
+  .core-row:hover {
+    background: color-mix(in srgb, var(--hue, var(--acc)) 10%, transparent);
+  }
+}

@@ -1,13 +1,7 @@
-import type { ClubEvent } from '@fecpc/contracts';
-import { serverQuery } from '@/lib/api.ts';
 import EventsPage from './client';
+import { firstUpcoming } from './first';
 
-/** The events page, with the first 24 upcoming events (one screen of cards) rendered on the server. */
+/** The events page, with the first screen of upcoming events rendered on the server. */
 export default async function Events() {
-  const upcoming = await serverQuery<ClubEvent[]>('events', {
-    action: 'list',
-    upcoming: true,
-    limit: 24,
-  });
-  return <EventsPage upcoming={upcoming ?? undefined} />;
+  return <EventsPage upcoming={await firstUpcoming()} />;
 }

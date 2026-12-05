@@ -2,11 +2,12 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import type { AlumniJob, BlogPost } from '@fecpc/contracts';
 import { useTab } from '@/lib/useTab';
 import { Page, Seg } from '@/components/app/Shell';
 import { useStore } from '@/components/app/Store';
 import { AlumniTab } from './AlumniTab';
-import { BLOGS_FIRST, JOBS_FIRST, prefetch, seen, type AlumniList } from './list';
+import { BLOGS_FIRST, JOBS_FIRST, prefetch, seen, type AlumniList, type Seed } from './list';
 import { JobsTab } from './JobsTab';
 import { BlogsTab } from './BlogsTab';
 
@@ -26,11 +27,16 @@ const SUB_TABS: { key: AlumniSubTab; label: string }[] = [
 const BASE = '/club/alumni';
 const SLUGS: Record<AlumniSubTab, string> = { alumni: '', jobs: 'jobs', blogs: 'blogs' };
 
-type Seed = readonly [request: object, answer: unknown];
+type Props = {
+  initial?: AlumniList | null;
+  seed?: Seed;
+  post?: BlogPost | null;
+  job?: AlumniJob | null;
+};
 
-function AlumniPageInner({ initial, seed }: { initial?: AlumniList | null; seed?: Seed }) {
+function AlumniPageInner({ initial, seed, post, job }: Props) {
   // The route's first page from the server, kept where its tab looks first.
-  if (seed?.[1]) seen.set(JSON.stringify(seed[0]), seed[1]);
+  if (seed?.[1] && typeof window !== 'undefined') seen.set(JSON.stringify(seed[0]), seed[1]);
   // Jobs and Blogs load in the background, so switching to them shows a list at once.
   useEffect(() => {
     prefetch(JOBS_FIRST);
@@ -181,6 +187,8 @@ function AlumniPageInner({ initial, seed }: { initial?: AlumniList | null; seed?
 
       {activeTab === 'jobs' && (
         <JobsTab
+          seed={seed}
+          job={job}
           searchQuery={searchQuery}
           activeJobId={activeJobId}
           onSelectJob={(id) => openItem('jobs', id ? String(id) : null)}
@@ -191,6 +199,8 @@ function AlumniPageInner({ initial, seed }: { initial?: AlumniList | null; seed?
 
       {activeTab === 'blogs' && (
         <BlogsTab
+          seed={seed}
+          post={post}
           searchQuery={searchQuery}
           activeReadSlug={activeReadSlug}
           onSelectReadSlug={(slug) => openItem('blogs', slug)}
@@ -225,8 +235,8 @@ function AlumniPageInner({ initial, seed }: { initial?: AlumniList | null; seed?
 
 // No Suspense boundary: member pages render per request, where useSearchParams does not suspend. A boundary only
 // streamed the page behind a fallback and React's ~300 ms reveal throttle (docs/performance-audit.md).
-export function AlumniPage({ initial, seed }: { initial?: AlumniList | null; seed?: Seed }) {
-  return <AlumniPageInner initial={initial} seed={seed} />;
+export function AlumniPage(props: Props) {
+  return <AlumniPageInner {...props} />;
 }
 
 export default AlumniPage;

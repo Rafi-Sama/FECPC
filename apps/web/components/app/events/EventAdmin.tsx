@@ -1,4 +1,5 @@
 'use client';
+import './events.styles.css';
 import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';

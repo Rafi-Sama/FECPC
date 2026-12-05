@@ -3,12 +3,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlumniCard } from './AlumniCard';
 import type { AlumniSummary } from '@fecpc/contracts';
 import { useStore } from '@/components/app/Store';
-import { ALUMNI_FIRST, ALUMNI_PAGE, type AlumniList } from './list';
+import { ALUMNI_FIRST, ALUMNI_PAGE, keptFirst, seen, type AlumniList } from './list';
 
 import { emptyPanel, listKicker } from '@/components/app/alumni/ui';
-
-// The last first-page answer, by its request: coming back to the tab shows it at once while it refreshes.
-const seen = new Map<string, AlumniList>();
 
 export function AlumniTab({
   searchQuery,
@@ -37,7 +34,7 @@ export function AlumniTab({
     pageSize: ALUMNI_PAGE,
   });
   const first = useRef(
-    searchQuery ? null : (initial ?? seen.get(JSON.stringify(ALUMNI_FIRST)) ?? null),
+    searchQuery ? null : (initial ?? keptFirst<AlumniList>(ALUMNI_FIRST) ?? null),
   );
   const [alumni, setAlumni] = useState<AlumniSummary[]>(first.current?.alumni ?? []);
   const [total, setTotal] = useState(first.current?.total ?? 0);

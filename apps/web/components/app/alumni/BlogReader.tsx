@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import React, { useEffect, useRef, useState } from 'react';
 import type { BlogPost } from '@fecpc/contracts';
 import { AvatarRing, tierText } from '@/components/app/shared/RatingBadge';

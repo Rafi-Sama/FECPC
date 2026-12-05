@@ -1,4 +1,5 @@
 'use client';
+import './members.styles.css';
 import { KudosButton } from '@/components/app/shared/Kudos';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -21,7 +22,7 @@ export function ProfileModal({
   onClose: () => void;
   onMutated: () => Promise<void> | void;
 }) {
-  const { s, me, act, counts, members } = useStore();
+  const { s, me, act, members } = useStore();
   const [profile, setProfile] = useState<MemberProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -119,7 +120,7 @@ export function ProfileModal({
     (!['president', 'super_admin'].includes(targetRole ?? '') || s.role === 'super_admin');
   const kudosId = `member:${userId}`;
   const hasKudos = s.kudos.includes(kudosId);
-  const kudosTotal = counts.kudos?.[kudosId] ?? 0;
+  const kudosTotal = members.find((m) => m.id === userId)?.kudos ?? 0;
 
   const rating = profile ? profile.cf_rating || profile.rating : 0;
   const rank = rankFor(rating);

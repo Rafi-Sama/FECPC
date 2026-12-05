@@ -1,4 +1,5 @@
 'use client';
+import './feed.styles.css';
 import { useState } from 'react';
 import { KudosButton } from '@/components/app/shared/Kudos';
 import { MemberFace } from '@/components/app/shared/MemberFace';

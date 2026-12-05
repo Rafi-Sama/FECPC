@@ -1,4 +1,5 @@
 'use client';
+import './contest-day.styles.css';
 import { SaveForm } from '@/components/app/SaveBar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ContestsPage } from '@/components/app/contests/Head';

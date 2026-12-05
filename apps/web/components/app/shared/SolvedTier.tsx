@@ -1,4 +1,5 @@
 'use client';
+import './shared.styles.css';
 import { Avatar } from '@/components/pixel/Sprites';
 
 export type TierInfo = {
@@ -64,6 +65,8 @@ export function TierAvatar({
       {avatarUrl ? (
         <img
           className="object-cover"
+          loading="lazy"
+          decoding="async"
           src={avatarUrl}
           alt=""
           width={size}

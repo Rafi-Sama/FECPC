@@ -1,4 +1,5 @@
 'use client';
+import './events.styles.css';
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -27,7 +28,13 @@ const WHEN = { 'Any time': 0, 'Next 7 days': 7, 'Next 30 days': 30 } as const;
 const ONLY = ['Sign-up open', 'Free', 'Seats left'] as const;
 const PAST_ONLY = ['Free'] as const;
 
-export default function EventsPage({ upcoming }: { upcoming?: ClubEvent[] }) {
+export default function EventsPage({
+  upcoming,
+  all: allFirst,
+}: {
+  upcoming?: ClubEvent[];
+  all?: ClubEvent[];
+}) {
   const { s } = useStore();
   const organiser = !!can(s.roles, 'event.publish');
   const tabs = ['Upcoming', 'Mine', 'Past', 'Calendar'] as const;
@@ -44,7 +51,7 @@ export default function EventsPage({ upcoming }: { upcoming?: ClubEvent[] }) {
   const [only, setOnly] = useState<(typeof ONLY)[number][]>([]);
   // The server sends what is still to come (the first tab); every event, past ones included, loads on the first
   // visit to another tab. Without a server copy, the upcoming list loads here.
-  const [all, setAll] = useState<ClubEvent[] | null>();
+  const [all, setAll] = useState<ClubEvent[] | null | undefined>(allFirst);
   // The server sends one screen of upcoming events; the rest loads when the member asks for more, filters or
   // searches (loading it unasked was a long task on every visit).
   const [full, setFull] = useState(!upcoming);
@@ -204,7 +211,7 @@ export default function EventsPage({ upcoming }: { upcoming?: ClubEvent[] }) {
                 className={past ? 'evc past' : 'evc'}
                 style={{ '--i': i % 24 } as React.CSSProperties}
               >
-                <div className="evc-ban" data-type={e.type} style={bannerStyle(e.banner)}>
+                <div className="evc-ban ev-ban" data-type={e.type} style={bannerStyle(e.banner)}>
                   <span className="evc-type">{e.type}</span>
                   <span className="evc-status" style={{ background: status[1], color: status[2] }}>
                     {status[0]}
@@ -399,7 +406,7 @@ function MineTab({ events }: { events: ClubEvent[] }) {
         {next && (
           <section className="ev-next">
             <p className="ev-lbl">Next for you</p>
-            <h3>{next.e.title}</h3>
+            <h2>{next.e.title}</h2>
             <small>
               {fmtWhen(next.e.startsAt)}
               {next.e.place && ` · ${next.e.place}`}

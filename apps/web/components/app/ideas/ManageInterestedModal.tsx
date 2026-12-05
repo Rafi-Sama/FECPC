@@ -1,4 +1,5 @@
 'use client';
+import './ideas.styles.css';
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '@/components/app/Store';
 import { relTime } from '@/components/app/shared/MarkdownEditor';

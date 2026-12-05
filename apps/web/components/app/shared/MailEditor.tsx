@@ -1,4 +1,5 @@
 'use client';
+import './shared.styles.css';
 // Designs one club email (HTML + CSS) with a live preview. The checks and the filling are the API's own
 // (`checkMailTemplate`, `renderMail`), so what the preview shows is what people receive.
 import { useEffect, useRef, useState } from 'react';

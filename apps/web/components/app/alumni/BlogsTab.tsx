@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BlogCard } from './BlogCard';
@@ -8,7 +9,7 @@ import type { BlogPost } from '@fecpc/contracts';
 import { useStore } from '@/components/app/Store';
 import { can } from '@fecpc/contracts';
 
-import { BLOGS_FIRST, seen } from './list';
+import { BLOGS_FIRST, keptFirst, seen, type Seed } from './list';
 import { filterChip, emptyPanel, listKicker } from '@/components/app/alumni/ui';
 
 const blogAction =
@@ -43,6 +44,8 @@ async function loadPost(slug: string): Promise<BlogPost | null> {
 }
 
 export function BlogsTab({
+  seed,
+  post,
   searchQuery,
   activeReadSlug,
   onSelectReadSlug,
@@ -50,6 +53,9 @@ export function BlogsTab({
   onCountChange,
   onShowToast,
 }: {
+  seed?: Seed;
+  /** The whole post this route opens, from the server. */
+  post?: BlogPost | null;
   searchQuery?: string;
   activeReadSlug?: string | null;
   onSelectReadSlug?: (slug: string | null) => void;
@@ -66,15 +72,16 @@ export function BlogsTab({
   const [sortOrder, setSortOrder] = useState<'latest' | 'best'>('best');
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const kept = searchQuery
-    ? undefined
-    : (seen.get(JSON.stringify(BLOGS_FIRST)) as { posts: BlogPost[]; total: number } | undefined);
+  const seeded = keptFirst<{ posts: BlogPost[]; total: number }>(BLOGS_FIRST, seed);
+  const kept = searchQuery ? undefined : seeded;
   const [posts, setPosts] = useState<BlogPost[]>(kept?.posts ?? []);
   const [total, setTotal] = useState(kept?.total ?? 0);
   const [loading, setLoading] = useState(!kept);
 
   // Modals
-  const [activePost, setActivePost] = useState<BlogPost | null>(null);
+  const [activePost, setActivePost] = useState<BlogPost | null>(
+    post && post.slug === activeReadSlug ? post : null,
+  );
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingPost, setEditingPost] = useState<BlogPost | null>(null);
 
@@ -139,7 +146,7 @@ export function BlogsTab({
   }, [fetchPosts]);
 
   // The list holds the start of each post only; the reader shows the preview while the whole post loads.
-  const opened = useRef('');
+  const opened = useRef(activePost?.slug ?? '');
   const openFull = useCallback(async (post: BlogPost) => {
     if (opened.current === post.slug) return; // opened by the click, then again by the slug it set
     opened.current = post.slug;
@@ -153,13 +160,17 @@ export function BlogsTab({
 
   // Open post if activeReadSlug provided
   useEffect(() => {
-    if (activeReadSlug && posts.length > 0) {
-      const found = posts.find((p) => p.slug === activeReadSlug);
-      if (found) void openFull(found);
-    } else if (!activeReadSlug) {
+    if (!activeReadSlug) {
       opened.current = '';
       setActivePost(null);
+      return;
     }
+    const found = posts.find((p) => p.slug === activeReadSlug);
+    if (found) return void openFull(found);
+    // A post outside this page of the list (an older link): load it by its slug.
+    if (opened.current === activeReadSlug) return;
+    opened.current = activeReadSlug;
+    void loadPost(activeReadSlug).then((p) => p && opened.current === p.slug && setActivePost(p));
   }, [activeReadSlug, posts, openFull]);
 
   const handleOpenPost = (post: BlogPost) => {

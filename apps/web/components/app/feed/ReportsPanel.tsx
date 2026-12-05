@@ -1,4 +1,5 @@
 'use client';
+import './feed.styles.css';
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '@/components/app/Store';
 import { useConfirm } from '@/components/app/shared/PromptDialog';

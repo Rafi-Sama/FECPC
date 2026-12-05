@@ -24,7 +24,7 @@ import {
 import { Fail, type Db } from './db.ts';
 import { getTeam } from './teams.ts';
 import { annualReport } from './report.ts';
-import { loadState, TZ, xpHistory } from './state.ts';
+import { applicants, duesMembers, loadState, TZ, xpHistory } from './state.ts';
 import type { In } from './rules.ts';
 
 /** Writes that answer with data. They run as actions: the query endpoint only carries them. */
@@ -72,6 +72,7 @@ export async function alumni(db: Db, id: string, b: In): Promise<unknown> {
       sort: typeof b.sort === 'string' ? b.sort : undefined,
       src: typeof b.src === 'string' ? b.src : typeof b.source === 'string' ? b.source : undefined,
       offset: typeof b.offset === 'number' ? b.offset : undefined,
+      id: typeof b.id === 'number' ? b.id : undefined,
     });
   }
 
@@ -166,6 +167,8 @@ export async function members(db: Db, id: string, b: In): Promise<unknown> {
   }
 
   if (action === 'xpHistory') return xpHistory(db, id, { before: b.before });
+  if (action === 'dues') return duesMembers(db, id);
+  if (action === 'applicants') return applicants(db, id);
 
   // Finance → messages to the treasurer: reading a thread marks it read, so these run as actions.
   if (['financeMessage', 'financeThread', 'financeThreads'].includes(action))

@@ -1,9 +1,11 @@
 'use client';
+import './community.styles.css';
 import { useMore } from '@/components/site/More';
 import { SaveForm } from '@/components/app/SaveBar';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTab } from '@/lib/useTab';
+import { IDEAS_FIRST } from './first';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Page } from '@/components/app/Shell';
 import { useStore } from '@/components/app/Store';
@@ -104,8 +106,15 @@ const SLUGS: Record<Tab, string> = {
 
 /** The feed's first page for the default filters, rendered with the HTML by page.tsx. */
 export type FeedFirst = { items: FeedPostSummary[]; nextCursor: string | null };
+export type IdeasFirst = { items: IdeaSummary[]; nextCursor: string | null };
 
-function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
+function CommunityContent({
+  initialFeed,
+  initialIdeas,
+}: {
+  initialFeed: FeedFirst | null;
+  initialIdeas?: IdeasFirst | null;
+}) {
   const sure = useConfirm();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -383,10 +392,11 @@ function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
   const [ideaStatus, setIdeaStatus] = useState<'all' | Exclude<IdeaStatus, 'closed'>>('all');
   const [ideaType, setIdeaType] = useState<'all' | IdeaType>('all');
   const [ideaMine, setIdeaMine] = useState(false);
-  const [ideaItems, setIdeaItems] = useState<IdeaSummary[]>([]);
-  const [ideaCursor, setIdeaCursor] = useState<string | null>(null);
-  const [ideaLoading, setIdeaLoading] = useState(true);
-  const [ideaInitialized, setIdeaInitialized] = useState(false);
+  const [ideaItems, setIdeaItems] = useState<IdeaSummary[]>(initialIdeas?.items ?? []);
+  const [ideaCursor, setIdeaCursor] = useState<string | null>(initialIdeas?.nextCursor ?? null);
+  const [ideaLoading, setIdeaLoading] = useState(!initialIdeas);
+  const [ideaInitialized, setIdeaInitialized] = useState(!!initialIdeas);
+  const ideasServed = useRef(!!initialIdeas); // the server sent the first page for the default filters
   const [newIdeaOpen, setNewIdeaOpen] = useState(false);
   const [activeIdeaId, setActiveIdeaId] = useState<number | null>(null);
   const [manageIdeaId, setManageIdeaId] = useState<number | null>(null);
@@ -409,7 +419,7 @@ function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
-            action: 'listIdeas',
+            ...IDEAS_FIRST,
             q: ideaDebouncedQ,
             type: ideaType === 'all' ? undefined : ideaType,
             status: ideaStatus === 'all' ? undefined : ideaStatus,
@@ -437,6 +447,7 @@ function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
 
   useEffect(() => {
     if (tab !== 'Ideas') return;
+    if (ideasServed.current) return void (ideasServed.current = false);
     fetchIdeas(null, false);
   }, [tab, fetchIdeas]);
 
@@ -874,7 +885,7 @@ function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
                   aria-pressed={annFilter === k}
                   onClick={() => setAnnFilter(k)}
                 >
-                  {l} <span className="opacity-60">{n}</span>
+                  {l} <span className="opacity-80">{n}</span>
                 </button>
               ))}
               {unreadAnnCount > 0 && (
@@ -958,7 +969,7 @@ function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
                         <span className="shx-mono">{fmtDate(n.at.slice(0, 10))}</span>
                         <span className="min-w-0">
                           <span className="flex items-center gap-2">
-                            {unread && <i className="cm-unread" aria-label="Unread" />}
+                            {unread && <i className="cm-unread" role="img" aria-label="Unread" />}
                             <button
                               className={`cm-ann-t cm-ann-open${unread ? ' unread' : ''}`}
                               onClick={() => setActiveAnn(n)}
@@ -1542,6 +1553,12 @@ function CommunityContent({ initialFeed }: { initialFeed: FeedFirst | null }) {
 }
 
 // No Suspense boundary: see components/app/alumni/AlumniPage.tsx.
-export default function Community({ initialFeed }: { initialFeed: FeedFirst | null }) {
-  return <CommunityContent initialFeed={initialFeed} />;
+export default function Community({
+  initialFeed,
+  initialIdeas,
+}: {
+  initialFeed: FeedFirst | null;
+  initialIdeas?: IdeasFirst | null;
+}) {
+  return <CommunityContent initialFeed={initialFeed} initialIdeas={initialIdeas} />;
 }

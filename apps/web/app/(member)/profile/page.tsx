@@ -1,4 +1,5 @@
 'use client';
+import './profile.styles.css';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Page } from '@/components/app/Shell';
@@ -222,14 +223,14 @@ function RatingChart({ hist }: { hist: number[] }) {
 const BADGE_COL = ['#B8860B', '#00ACC1', '#2E9E5B'];
 
 export default function Profile() {
-  const { s, me, counts, xp, act, profileRequest, sheets } = useStore();
+  const { s, me, xp, act, profileRequest, sheets } = useStore();
   const [p, reload] = useMyProfile(me.id);
   useEffect(() => void reload(), [me, reload]); // an approved change arrives with fresh state
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState<'cf' | 'vj' | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [copied, setCopied] = useState(false);
-  const kudos = counts.kudos?.[`member:${me.id}`] ?? 0; // every kudos received, wherever it was given
+  const kudos = s.kudosReceived; // every kudos received, wherever it was given
   const { data, err } = useJudge();
   const days = data
     ? Array.from(

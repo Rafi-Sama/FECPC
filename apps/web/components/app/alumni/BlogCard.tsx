@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import React, { useState } from 'react';
 import type { BlogPost } from '@fecpc/contracts';
 import { AvatarRing, tierText } from '@/components/app/shared/RatingBadge';
@@ -52,16 +53,8 @@ export function BlogCard({
     <article
       style={{ '--i': index % 20 } as React.CSSProperties}
       className="pn blog-card blog-in p-0 mb-6 flex [background:var(--panel)] [border:2px_solid_var(--line2)] cursor-pointer relative [transition:transform_0.14s_ease,_box-shadow_0.14s_ease]"
-      tabIndex={0}
-      role="button"
-      aria-label={`${post.title} by ${post.author_name || 'Alumnus'}. Read post.`}
+      // The whole card opens the post for a mouse; keyboards and screen readers use the title's link.
       onClick={() => onOpen(post)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onOpen(post);
-        }
-      }}
     >
       {/* 72px Left Upvote Column matching mockup 41f59af4 */}
       <div className="flex-[0_0_72px] [border-right:1px_solid_var(--line)] flex flex-col items-center justify-center [user-select:none]">
@@ -106,9 +99,19 @@ export function BlogCard({
         </div>
 
         {/* Title */}
-        <h3 className="mt-0 mx-0 mb-2 text-[24px] leading-[1.2] font-bold text-ink">
-          <HighlightMatch text={post.title} query={highlightQuery} />
-        </h3>
+        <h2 className="mt-0 mx-0 mb-2 text-[24px] leading-[1.2] font-bold text-ink">
+          <a
+            className="blog-card-link no-underline"
+            href={`/club/alumni/blogs/${encodeURIComponent(post.slug)}`}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onOpen(post);
+            }}
+          >
+            <HighlightMatch text={post.title} query={highlightQuery} />
+          </a>
+        </h2>
 
         {/* 2-line Excerpt */}
         <p className="t mt-0 mx-0 mb-4 text-[15px] leading-[1.55] text-mut line-clamp-2">

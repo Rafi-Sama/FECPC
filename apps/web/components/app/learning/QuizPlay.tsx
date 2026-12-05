@@ -1,4 +1,5 @@
 'use client';
+import './learning.styles.css';
 import { ProfileLink } from '@/components/app/shared/ProfileProvider';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';

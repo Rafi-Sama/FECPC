@@ -1,0 +1,224 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .t-b .finance-tabs button {
+    border: 2px solid var(--ink);
+  }
+
+  /* An event's banner, the same on its card and its page: the type's colour and pattern, drifting faster on hover.
+     An uploaded image (inline background) replaces both. */
+  .evc:has(.ev-ban[data-type='Workshop']),
+  .ev-ban[data-type='Workshop'] {
+    --hue: #3fcb6e;
+  }
+
+  .evc:has(.ev-ban[data-type='Hackathon']),
+  .evc:has(.ev-ban[data-type='Social']),
+  .ev-ban[data-type='Hackathon'],
+  .ev-ban[data-type='Social'] {
+    --hue: #ff4f8b;
+  }
+
+  .evc:has(.ev-ban[data-type='Contest']),
+  .ev-ban[data-type='Contest'] {
+    --hue: #ff6b3d;
+  }
+
+  .evc:has(.ev-ban[data-type='Class']),
+  .ev-ban[data-type='Class'] {
+    --hue: #5b6bff;
+  }
+
+  .evc:has(.ev-ban[data-type='Seminar']),
+  .ev-ban[data-type='Seminar'] {
+    --hue: #a77bff;
+  }
+
+  .evc:has(.ev-ban[data-type='ICPC prep']),
+  .ev-ban[data-type='ICPC prep'] {
+    --hue: #ffc23d;
+  }
+
+  .ev-ban {
+    --hue: var(--acc, #1a30ff);
+    background-color: var(--hue);
+    animation: evc-drift 12s linear infinite;
+  }
+
+  .evc:hover .ev-ban,
+  .ev-ban:hover {
+    animation-duration: 3s;
+  }
+
+  .ev-ban[data-type='Contest'] {
+    --drift: 120px;
+    background-image:
+      linear-gradient(#0003 1px, transparent 1px),
+      linear-gradient(90deg, #0003 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  .ev-ban[data-type='Workshop'] {
+    --drift: 136px;
+    background-image: linear-gradient(
+      135deg,
+      #0002 25%,
+      transparent 25% 50%,
+      #0002 50% 75%,
+      transparent 75%
+    );
+    background-size: 34px 34px;
+  }
+
+  .ev-ban[data-type='Hackathon'],
+  .ev-ban[data-type='Social'] {
+    --drift: 126px;
+    background-image: radial-gradient(#0004 2px, transparent 2.5px);
+    background-size: 14px 14px;
+  }
+
+  .ev-ban[data-type='Class'] {
+    animation: evc-ripple 6.4s linear infinite;
+    background-image: repeating-radial-gradient(
+      circle at 0 100%,
+      transparent var(--arc) calc(var(--arc) + 14px),
+      #0002 calc(var(--arc) + 14px) calc(var(--arc) + 16px)
+    );
+  }
+
+  .evc:hover .ev-ban[data-type='Class'],
+  .ev-ban[data-type='Class']:hover {
+    animation-duration: 1.6s;
+  }
+
+  .ev-ban[data-type='Seminar'] {
+    background-image: repeating-linear-gradient(0deg, #0002 0 2px, transparent 2px 12px);
+  }
+
+  .ev-ban[data-type='ICPC prep'] {
+    --drift: 120px;
+    background-image:
+      linear-gradient(45deg, transparent calc(50% - 1px), #0002 0 calc(50% + 1px), transparent 0),
+      linear-gradient(-45deg, transparent calc(50% - 1px), #0002 0 calc(50% + 1px), transparent 0);
+    background-size: 20px 20px;
+  }
+
+  .ev-ban[style*='url('] {
+    animation: none;
+  }
+
+  .ev-detail .banner-remove {
+    border: 1px solid var(--bad);
+  }
+
+  .ev-detail .ed {
+    border: 0;
+    background: transparent;
+  }
+
+  .ev-detail .form-group {
+    margin-bottom: 1rem;
+  }
+
+  .ev-detail .evm-modal.no-shadow {
+    box-shadow: none !important;
+  }
+
+  .cal2 > .cal2-dow {
+    border: 0;
+    aspect-ratio: auto;
+    color: var(--dim);
+  }
+
+  .cal2 > .has {
+    background: var(--acc);
+    color: var(--on);
+    border-color: var(--acc);
+    cursor: pointer;
+    font-weight: 700;
+  }
+
+  .cal2 > .has.past {
+    background: var(--line);
+    color: var(--ink);
+    border-color: var(--line2);
+  }
+
+  .cal2 > .today {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+
+  .cal2 > .sel {
+    box-shadow: 0 0 0 3px var(--ink);
+  }
+
+  .cal2 > .has i:empty {
+    display: none;
+  }
+
+  .cal2-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .cal2-item + .cal2-item {
+    border-top: 1px solid var(--line);
+  }
+
+  .cal2-item:hover strong {
+    text-decoration: underline;
+  }
+
+  .ann-modal .form-group {
+    margin-bottom: 1.25rem;
+  }
+
+  @media (max-width: 640px) {
+    .finance-tabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .finance-tabs > * {
+      flex-shrink: 0;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .evr-rows thead {
+      display: none;
+    }
+    .evr-rows tbody {
+      display: block;
+    }
+    .evr-rows tr {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr);
+      gap: 8px 10px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .evr-rows td {
+      display: block;
+      padding: 0 !important;
+      border: 0 !important;
+      text-align: left !important;
+    }
+    .evr-rows td:not(.tick, .main) {
+      grid-column: 2;
+    }
+    .evr-rows td.act > span {
+      justify-content: flex-start;
+    }
+    .evr-rows tr.answers {
+      display: block;
+    }
+    .evr-rows tr.answers td {
+      padding: 12px 14px !important;
+    }
+  }
+}

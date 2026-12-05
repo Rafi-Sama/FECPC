@@ -1,4 +1,5 @@
 'use client';
+import './icpc-teams.styles.css';
 import { ProfileLink } from '@/components/app/shared/ProfileProvider';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Page } from '@/components/app/Shell';

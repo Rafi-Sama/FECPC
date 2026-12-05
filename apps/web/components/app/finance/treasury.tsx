@@ -12,6 +12,7 @@ import {
   PERIOD_MONTHS,
   WALLET_PROVIDERS,
   walletsOf,
+  type DuesMember,
   type Expense,
   type Office,
   type PayMethod,
@@ -37,7 +38,27 @@ const when = (iso: string) =>
 
 type Pay = NonNullable<Office['queue']>[number];
 type PayState = 'waiting' | 'verified' | 'rejected';
-type Due = NonNullable<Office['dues']>['members'][number];
+type Due = DuesMember;
+
+/** Every member's dues standing: its own query (1 MB at 5,000 members), fetched again after every change. */
+function useDues(): Due[] | null {
+  const { office } = useStore();
+  const [list, setList] = useState<Due[] | null>(null);
+  useEffect(() => {
+    const ctl = new AbortController();
+    fetch('/api/members', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'dues' }),
+      signal: ctl.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => Array.isArray(d) && setList(d))
+      .catch(() => {});
+    return () => ctl.abort();
+  }, [office.dues]);
+  return list;
+}
 export type Go = (tab: string, opts?: { thread?: { id: string; name: string }; xf?: XF }) => void;
 
 /** The live state of a payment: the store's optimistic answer first, then the server's. */
@@ -185,6 +206,8 @@ export function Payments({ go }: { go: Go }) {
       (!needle || `${x.name} ${x.id} ${x.trx}`.toLowerCase().includes(needle)),
   );
   const cur = list.find((x) => x.id === curId) ?? list[0] ?? null;
+  // 500 payments at once made the page slow to start; the pane shows 50 and more on request.
+  const [shown, more] = useMore(list, 50);
   const st = cur ? stateOf(cur) : null;
   const canAct = !!cur && st === 'waiting' && full && !cur.mine;
   const pick = (id: string | null) => {
@@ -320,7 +343,7 @@ export function Payments({ go }: { go: Go }) {
       <div className="ws-split">
         <div className="ws-lpane">
           <div className="ws-lscroll">
-            {list.map((x) => {
+            {shown.map((x) => {
               const [tone, word] = PAY_TAG[stateOf(x)];
               return (
                 <div key={x.id} className={`ws-li${x.id === cur?.id ? ' on' : ''}`}>
@@ -347,6 +370,7 @@ export function Payments({ go }: { go: Go }) {
                 <b>{needle ? 'No payment matches that search' : PAY_EMPTY[filter]}</b>
               </div>
             )}
+            {more && <div className="flex justify-center pb-4">{more}</div>}
           </div>
         </div>
         <div className="ws-rpane">
@@ -819,12 +843,13 @@ export function MemberDues() {
   const sure = useConfirm();
   const ask = usePrompt();
   const full = canFully(s.roles, 'payments.verify');
-  const all = office.dues?.members ?? [];
+  const loaded = useDues();
+  const all = loaded ?? [];
   // Someone else records or chases your own dues.
   const mayChase = (m: Due) => full && m.unpaid > 0 && m.id !== me.id;
   const fee = office.dues?.term.fee ?? 0;
   const today = new Date().toISOString().slice(0, 10);
-  const [df, setDf] = useState<DF>(() => (all.some((m) => m.overdue) ? 'overdue' : 'all'));
+  const [df, setDf] = useState<DF>(() => (office.dues?.overdue ? 'overdue' : 'all'));
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [reminded, setReminded] = useState<Set<string>>(new Set());
@@ -1034,7 +1059,7 @@ export function MemberDues() {
         })}
         {rows.length === 0 && (
           <div className="ws-empty">
-            <b>{needle ? 'Nobody matches that search' : DF_EMPTY[df]}</b>
+            <b>{!loaded ? 'Loading…' : needle ? 'Nobody matches that search' : DF_EMPTY[df]}</b>
           </div>
         )}
       </section>
@@ -1071,7 +1096,7 @@ export function AboutMember({ id, name }: { id: string; name: string }) {
   const { s, act, office } = useStore();
   const stateOf = usePayState();
   const full = canFully(s.roles, 'payments.verify');
-  const due = office.dues?.members.find((m) => m.id === id);
+  const due = useDues()?.find((m) => m.id === id);
   const pays = (office.queue ?? []).filter((q) => q.user === id);
   const owes = !due
     ? '—'

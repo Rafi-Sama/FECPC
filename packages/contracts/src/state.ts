@@ -1,6 +1,6 @@
 // The shape of everything the server sends a signed-in member. Built by the API's loadState (modules/member-area/state.ts), read by the web store.
 import type { Post, Role } from './roles.ts';
-import type { Due, DuesMember } from './dues.ts';
+import type { Due } from './dues.ts';
 import type { Applicant, RecruitLink } from './recruit.ts';
 import type { ProfileHistoryItem, ProfileRequest, ProfileRequestReview } from './profile.ts';
 
@@ -60,10 +60,9 @@ export type S = {
   votes: Record<string, string>;
   /** The member's latest payment per invoice. A rejected one stays visible until it is replaced. */
   pay: Record<string, Payment>;
-  /** Officer decisions the role may see: payment queue, expenses, applications. */
+  /** Officer decisions the role may see: payment queue and expenses. */
   queue: Record<string, string>;
   exp: Record<string, string>;
-  apps: Record<string, string>;
   flags: Record<string, boolean>;
   kv: Record<string, string>;
   posts: number;
@@ -99,6 +98,8 @@ export type Roster = Member & {
   /** Super Admin only. */ email?: string;
   suspended?: boolean;
   /** invited, has not set a password yet */ pending?: boolean;
+  /** Every kudos received: on the profile, ideas and milestones. Absent when none. */
+  kudos?: number;
   /** Officers only: the last request from any of their sessions (ISO), null when none is live. */
   seen?: string | null;
 };
@@ -472,9 +473,14 @@ export type Office = {
     term: { of: number; paid: number; waiting: number; fee: number };
     post: { of: number; paid: number; waiting: number; fee: number };
     gifts: { amount: number; count: number };
-    members: DuesMember[];
+    /** Members with an overdue bill, everything owed, and the oldest overdue due date. Each member's standing is
+     *  the `dues` members query. */
+    overdue: number;
+    owed: number;
+    since: string | null;
   };
-  recruit?: { links: RecruitLink[]; applicants: Applicant[] };
+  /** Every applicant is the `applicants` members query; here the pending count and the newest three. */
+  recruit?: { links: RecruitLink[]; pending: number; latest: Applicant[] };
   /** Open profile change requests, for officers with full `member.editDetails`. */
   profileRequests?: ProfileRequestReview[];
   /** The email queue, for officers who send email (recruitment, events). */
@@ -530,8 +536,6 @@ export type AppState = {
   /** Live totals across all members: poll votes, kudos, volunteer sign-ups, solves per problem, announcement reads, milestone kudos daily cap, recent milestones. */
   counts: {
     votes: Record<string, Record<string, number>>;
-    /** Every kudos each member has received (on their profile, ideas and milestones), keyed `member:<id>`. */
-    kudos: Record<string, number>;
     vol: Record<string, number>;
     solved: Record<string, number>;
     annReads: Record<string, number>;

@@ -1,4 +1,5 @@
 'use client';
+import './ideas.styles.css';
 import { useEffect, useState } from 'react';
 import { SaveForm } from '@/components/app/SaveBar';
 import { useStore } from '@/components/app/Store';

@@ -1,0 +1,317 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .evc {
+    --hue: var(--acc, #1a30ff);
+    --sunk: color-mix(in srgb, var(--ink, #111) 9%, var(--panel, #f7f5f0));
+    display: flex;
+    flex-direction: column;
+    border: 1.5px solid var(--line2, #111);
+    background: var(--panel, #f7f5f0);
+    color: var(--ink, #111);
+    text-decoration: none;
+    animation: page-rise 0.4s ease-out both;
+    animation-delay: calc(var(--i, 0) * 50ms);
+    transition:
+      transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 0.2s;
+  }
+
+  .evc:hover {
+    transform: translate(-3px, -3px);
+    box-shadow: 5px 5px 0 var(--line2, #111);
+  }
+
+  .t-b .evc {
+    background: #f7f5f0;
+    color: #111;
+    border-color: #111;
+  }
+
+  .evc-ban {
+    position: relative;
+    height: 112px;
+    flex: none;
+    border-bottom: 1.5px solid var(--line2, #111);
+  }
+
+  .evc.past .evc-ban {
+    filter: grayscale(0.75);
+  }
+
+  .evc-cta {
+    margin-top: auto;
+    text-decoration: none;
+    justify-content: center;
+  }
+
+  .evc-type,
+  .evc-status {
+    position: absolute;
+    top: 12px;
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 7px;
+    font:
+      600 10.5px var(--mono, 'JetBrains Mono'),
+      monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .evc-type {
+    left: 14px;
+    background: #0b0b0b;
+    color: #fff;
+  }
+
+  .evc-status {
+    right: 14px;
+  }
+
+  .evc-date {
+    position: absolute;
+    left: 14px;
+    bottom: -22px;
+    width: 56px;
+    text-align: center;
+    border: 1.5px solid var(--line2, #111);
+    background: var(--panel, #f7f5f0);
+    color: var(--ink, #111);
+  }
+
+  .evc-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    padding: 32px 16px 16px;
+  }
+
+  .evc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font:
+      12px var(--mono, 'JetBrains Mono'),
+      monospace;
+    color: var(--dim, #5f5b53);
+  }
+
+  .evc-going {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+    font:
+      12px var(--mono, 'JetBrains Mono'),
+      monospace;
+    color: var(--dim, #5f5b53);
+  }
+
+  .evc-foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 10px;
+    font:
+      12px var(--mono, 'JetBrains Mono'),
+      monospace;
+    color: var(--dim, #5f5b53);
+  }
+
+  .evc-bar {
+    flex: 1;
+    height: 6px;
+    background: var(--sunk);
+  }
+
+  .ev-mine {
+    --warn: #9a4a05;
+    --warn-soft: #f5e4cc;
+    --ok-soft: color-mix(in srgb, var(--tone-good) 14%, var(--panel));
+    --bad-soft: color-mix(in srgb, var(--tone-urgent) 14%, var(--panel));
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .t-d .ev-mine {
+    --warn: #f2a33a;
+    --warn-soft: #2e200c;
+  }
+
+  @media (max-width: 900px) {
+    .ev-mine {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .ev-mine aside {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .ev-hist,
+  .ev-next {
+    background: var(--panel);
+    border: 1.5px solid var(--line2);
+  }
+
+  .ev-lbl,
+  .ev-hist-head {
+    font:
+      12px var(--mono, 'JetBrains Mono'),
+      monospace;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+
+  .ev-hist-head {
+    display: flex;
+    justify-content: space-between;
+    padding: 16px 18px 10px;
+  }
+
+  .ev-hrow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 16px;
+    align-items: center;
+    padding: 14px 18px;
+    border-top: 1px solid var(--line);
+    transition: background 0.15s;
+  }
+
+  .ev-hrow:hover {
+    background: color-mix(in srgb, var(--ink) 7%, var(--panel));
+  }
+
+  .ev-hrow a:not(.btn) {
+    font:
+      600 16px var(--sans, 'Space Grotesk'),
+      sans-serif;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .ev-hst {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 7px;
+    font:
+      600 10.5px var(--mono, 'JetBrains Mono'),
+      monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    border: 1px solid var(--ink);
+    color: var(--ink);
+  }
+
+  .ev-hst[data-tone='good'] {
+    border-color: var(--tone-good);
+    color: var(--tone-good);
+    background: var(--ok-soft);
+  }
+
+  .ev-hst[data-tone='warn'] {
+    border-color: var(--warn);
+    color: var(--warn);
+    background: var(--warn-soft);
+  }
+
+  .ev-hst[data-tone='bad'] {
+    border-color: var(--tone-urgent);
+    color: var(--tone-urgent);
+    background: var(--bad-soft);
+  }
+
+  .ev-next {
+    padding: 20px;
+    border-color: var(--acc);
+  }
+
+  .ev-next .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .ev-rec {
+    padding: 20px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+
+  .ev-filter {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+    margin-bottom: 20px;
+  }
+
+  .ev-filter > .ev-search {
+    flex: 1 1 260px;
+  }
+
+  .ev-filter > .ev-sel {
+    width: auto;
+  }
+
+  .ev-toggles {
+    display: flex;
+    border: 1.5px solid color-mix(in srgb, var(--hi) 22%, transparent);
+  }
+
+  .ev-toggles button + button {
+    border-left: 1px solid color-mix(in srgb, var(--hi) 22%, transparent);
+  }
+
+  .ev-toggles button:hover {
+    background: color-mix(in srgb, var(--hi) 6%, var(--panel));
+  }
+
+  .ev-toggles button[aria-pressed='true'] {
+    background: var(--hi);
+    color: var(--panel);
+  }
+
+  @media (max-width: 640px) {
+    .ev-head-actions .input.sm,
+    .ev-head-actions .btn {
+      min-height: 36px;
+      font-size: 14px;
+      padding: 0 10px;
+    }
+    .ev-filter .input {
+      min-width: 0;
+    }
+    .ev-filter > .ev-search {
+      flex: 1 1 100%;
+    }
+    .ev-filter .member-filter-ctrl {
+      min-height: 40px;
+    }
+    .ev-filter > .ev-sel {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .ev-toggles {
+      flex: 1 1 100%;
+    }
+    .ev-filter .input.sm {
+      width: 104px;
+      flex: none;
+    }
+    .ev-head-actions select.input.sm,
+    .ev-filter select.input.sm {
+      padding-right: 28px;
+    }
+  }
+}

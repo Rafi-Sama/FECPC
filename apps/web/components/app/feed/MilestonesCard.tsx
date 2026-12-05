@@ -1,4 +1,5 @@
 'use client';
+import './feed.styles.css';
 import { useState } from 'react';
 import { useStore } from '@/components/app/Store';
 import { MilestoneRow } from './MilestoneRow';

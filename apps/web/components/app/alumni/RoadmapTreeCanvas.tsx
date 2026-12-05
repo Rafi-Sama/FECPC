@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { InterviewTopic } from '@fecpc/contracts';
 import { HighlightMatch } from './HighlightMatch';

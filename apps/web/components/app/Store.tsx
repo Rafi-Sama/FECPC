@@ -31,15 +31,19 @@ type Store = AppState & {
   toast: (text: string, kind?: 'bad' | 'big') => void;
   /** A member by id. People who have left still render, as their id. */
   who: (id: string) => Roster | { id: string; name: string; handle: string; rating: number };
+  /** This site's address (`https://host`), known on the server too: links to share render complete at once. */
+  origin: string;
 };
 const Ctx = createContext<Store>(null!);
 const total = (st: AppState) => st.me.xp + earned(st.s, xpRates(st.s.kv));
 
 export function StoreProvider({
   initial,
+  origin,
   children,
 }: {
   initial: AppState;
+  origin: string;
   children: React.ReactNode;
 }) {
   const [st, setSt] = useState(initial);
@@ -239,8 +243,9 @@ export function StoreProvider({
       syncJudges,
       toast,
       who: (id) => byId.get(id) ?? { id, name: id, handle: id, rating: 0 },
+      origin,
     };
-  }, [st, members, act, giveKudos, syncJudges, toast]);
+  }, [st, members, act, giveKudos, syncJudges, toast, origin]);
   return (
     <Ctx.Provider value={value}>
       {children}

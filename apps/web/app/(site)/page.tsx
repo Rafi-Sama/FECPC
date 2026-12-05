@@ -278,7 +278,8 @@ export default async function Home() {
             <div className="py-1.5 px-2 absolute right-0 bottom-[-9%] text-[14px] leading-[1.5] text-mut bg-bg mono">
               <div>1-BIT · 8×8 BAYER · 128 PX</div>
               <div>
-                LIGHT θ ={' '}
+                {/* the only Greek glyph on the page: a system face, not JetBrains Mono's 8 KB Greek subset */}
+                LIGHT <span className="font-[monospace]">θ</span> ={' '}
                 <span className="acc" data-theta>
                   052°
                 </span>
@@ -470,7 +471,8 @@ export default async function Home() {
                   {['LOGIC', 'BUILD', 'GRIT'].map((k, j) => (
                     <div key={k}>
                       <dt className="label">{k}</dt>
-                      <dd aria-label={`${t.stat[j]} of 10`}>
+                      <dd>
+                        <span className="sr">{t.stat[j]} of 10</span>
                         {Array.from({ length: 10 }, (_, n) => (
                           <i key={n} className={n < t.stat[j] ? 'on' : ''} />
                         ))}

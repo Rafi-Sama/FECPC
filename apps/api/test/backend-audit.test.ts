@@ -42,7 +42,15 @@ before(async () => {
 after(() => dbs.onModuleDestroy());
 
 test('kudos: one permanent total per member, from profile, ideas and milestones, each worth XP', async () => {
-  const total = async () => (await loadState(db(), 'priya'))!.counts.kudos['member:tasnim'] ?? 0;
+  const total = async () => {
+    const n = (await loadRoster(db(), 'priya'))!.find((m) => m.id === 'tasnim')!.kudos ?? 0;
+    assert.equal(
+      (await loadState(db(), 'tasnim'))!.s.kudosReceived,
+      n,
+      'roster and own state agree',
+    );
+    return n;
+  };
   const xp = async () => earned((await loadState(db(), 'tasnim'))!.s);
   const [before, xpBefore] = [await total(), await xp()];
   await act('priya', { type: 'toggle', list: 'kudos', id: 'member:tasnim', on: true });

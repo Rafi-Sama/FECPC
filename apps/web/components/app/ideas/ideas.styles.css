@@ -1,0 +1,69 @@
+/* Styles only this folder's screens use: loaded with them, not on every member page. */
+@layer components {
+  .cm-idea-modal-close {
+    color: var(--ink);
+  }
+
+  .cm-idea-modal-close:hover {
+    border-color: var(--acc);
+    color: var(--on);
+  }
+
+  .cm-idea-detail-content .cm-md {
+    color: var(--mut);
+  }
+
+  .cm-idea-actionbar .cm-idea-apply-btn {
+    background: var(--acc);
+    border: 2px solid var(--acc);
+  }
+
+  .cm-idea-actionbar .cm-idea-apply-btn:hover {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+
+  .cm-idea-actionbar .cm-idea-join-btn {
+    min-height: 40px;
+  }
+
+  .cm-idea-actionbar .cm-idea-manage-short {
+    background: var(--acc);
+    border-color: var(--acc);
+  }
+
+  .cm-idea-actionbar .cm-idea-manage-short:hover {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+
+  .cm-idea-applicant-actions .cm-idea-accept {
+    background: var(--acc);
+    border-color: var(--acc);
+  }
+
+  .cm-idea-applicant-actions .cm-idea-accept:hover {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+
+  .cm-idea-submit {
+    border: 2px solid var(--line2);
+    background: var(--panel);
+  }
+
+  .cm-idea-submit-title {
+    color: var(--hi);
+    font-family: var(--f-disp);
+    font-size: 24px;
+    font-weight: 700;
+  }
+
+  .cm-idea-submit-foot .cm-idea-publish {
+    background: var(--ink);
+  }
+
+  .cm-idea-submit-foot .cm-idea-publish:hover {
+    background: var(--acc);
+  }
+}

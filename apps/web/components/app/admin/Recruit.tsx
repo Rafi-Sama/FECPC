@@ -94,10 +94,36 @@ export function useDecideApplicants() {
   };
 }
 
-export function Recruit() {
-  const { office, act, toast } = useStore();
+/** Every applicant, loaded on this page only and again whenever the server's state changes (a decision, an import).
+ *  `initial` is the server's copy, rendered with the page: it stands until the state changes. */
+function useApplicants(initial?: Applicant[]): Applicant[] | null {
+  const { office } = useStore();
+  const [list, setList] = useState<Applicant[] | null>(initial ?? null);
+  const first = useRef(initial ? office.recruit : null);
+  useEffect(() => {
+    if (first.current === office.recruit) return;
+    first.current = null;
+    const ctl = new AbortController();
+    fetch('/api/members', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'applicants' }),
+      signal: ctl.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => Array.isArray(d) && setList(d))
+      .catch(() => {});
+    return () => ctl.abort();
+  }, [office.recruit]);
+  return list;
+}
+
+export function Recruit({ initial }: { initial?: Applicant[] }) {
+  const { office, act, toast, origin } = useStore();
   const sure = useConfirm();
-  const { links, applicants } = office.recruit ?? { links: [], applicants: [] };
+  const loaded = useApplicants(initial);
+  const applicants = useMemo(() => loaded ?? [], [loaded]);
+  const links = office.recruit?.links ?? [];
   const earlier = applicants.filter((a) => a.link === null);
   const [open, setOpen] = useState<number | null>(null);
   const [edit, setEdit] = useState<RecruitLink | 'new' | null>(null);
@@ -269,7 +295,9 @@ export function Recruit() {
             </div>
             {cur?.open && (
               <div className="ws-linkbox">
-                <span title={urlOf(cur)}>{urlOf(cur).replace(/^https?:\/\//, '')}</span>
+                <span title={origin + '/apply/' + cur.token}>
+                  {(origin + '/apply/' + cur.token).replace(/^https?:\/\//, '')}
+                </span>
                 <button
                   onClick={() => copy(cur)}
                   style={copied ? { color: 'var(--ws-good)' } : undefined}
@@ -333,7 +361,7 @@ export function Recruit() {
               </div>
             )}
           </section>
-          <Applicants key={pickId} list={list} />
+          <Applicants key={pickId} list={list} loading={!loaded} />
         </>
       )}
 
@@ -390,7 +418,7 @@ function Intake(p: {
   );
 }
 
-function Applicants({ list }: { list: Applicant[] }) {
+function Applicants({ list, loading }: { list: Applicant[]; loading: boolean }) {
   const { office } = useStore();
   const decide = useDecideApplicants();
   const [status, setStatus] = useState<Applicant['status']>(
@@ -560,11 +588,13 @@ function Applicants({ list }: { list: Applicant[] }) {
             ))}
             {shown.length === 0 && (
               <p className="ws-help p-[28px_16px] text-center">
-                {needle
-                  ? 'Nobody matches that search'
-                  : status === 'pending'
-                    ? 'Nobody is waiting for a decision'
-                    : `Nobody ${status === 'accepted' ? 'accepted' : 'rejected'} yet`}
+                {loading
+                  ? 'Loading…'
+                  : needle
+                    ? 'Nobody matches that search'
+                    : status === 'pending'
+                      ? 'Nobody is waiting for a decision'
+                      : `Nobody ${status === 'accepted' ? 'accepted' : 'rejected'} yet`}
               </p>
             )}
           </div>

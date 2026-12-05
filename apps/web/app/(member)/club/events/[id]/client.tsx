@@ -1,4 +1,5 @@
 'use client';
+import './id.styles.css';
 
 import { SaveForm } from '@/components/app/SaveBar';
 import Link from 'next/link';
@@ -156,7 +157,10 @@ export default function EventDetailPage({ initial }: { initial?: EventDetail }) 
     <div className="page ev-detail">
       <div className="top mono">
         <span>
-          <Link href="/club/events">Events</Link> &nbsp;/&nbsp; {e.title}
+          <Link href="/club/events" className="underline underline-offset-2">
+            Events
+          </Link>{' '}
+          &nbsp;/&nbsp; {e.title}
         </span>
         {e.admin && (
           <span className="live">

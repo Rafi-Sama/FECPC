@@ -1,4 +1,5 @@
 'use client';
+import './members.styles.css';
 import { type CSSProperties } from 'react';
 import { AvatarRing, TierBadge } from '@/components/app/shared/RatingBadge';
 import { useStore } from '@/components/app/Store';
@@ -30,9 +31,6 @@ export function MemberCard({
   return (
     <li
       className="panel box flex flex-col gap-2.5 p-4! [&_.one]:whitespace-nowrap [&_.one]:overflow-hidden [&_.one]:text-ellipsis [&_.one]:block [&_.row]:flex-nowrap [&_.row]:overflow-hidden c4 member-card"
-      role="button"
-      tabIndex={0}
-      aria-label={`${member.name}, ${roleLabel}, ${rank.title}, ${member.problems_solved} problems solved. Open profile.`}
       style={
         {
           '--rank-color': rank.color,
@@ -40,13 +38,8 @@ export function MemberCard({
           '--i': index,
         } as CSSProperties
       }
+      // The whole card opens the profile for a mouse; keyboards and screen readers use the name's button.
       onClick={(e) => onOpen(member.id, e.currentTarget)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onOpen(member.id, e.currentTarget);
-        }
-      }}
     >
       <i className="member-card__edge" aria-hidden />
 
@@ -62,7 +55,17 @@ export function MemberCard({
 
         <div className="min-w-0">
           <strong className="block text-[17px] font-medium text-hi whitespace-nowrap overflow-hidden text-ellipsis">
-            <HighlightMatch text={member.name} query={highlightQuery} />
+            <button
+              type="button"
+              className="member-card__open block w-full p-0 border-0 bg-transparent text-left cursor-pointer truncate"
+              aria-label={`${member.name}, ${roleLabel}, ${rank.title}, ${member.problems_solved} problems solved. Open profile.`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpen(member.id, e.currentTarget.closest('li')!);
+              }}
+            >
+              <HighlightMatch text={member.name} query={highlightQuery} />
+            </button>
           </strong>
           <div className="flex items-center gap-1.5 min-w-0 mt-0.5">
             <span className="font-label text-[12px] tracking-[0.05em] uppercase text-dim whitespace-nowrap overflow-hidden text-ellipsis min-w-0">

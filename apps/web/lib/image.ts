@@ -1,8 +1,9 @@
-/** Center-crops an uploaded image to 1:1 and scales down to max 512×512 JPEG data URL. */
+/** Center-crops an uploaded image to 1:1 and scales it down to at most 320×320 (shown at up to 132 px; every list
+ *  carries these photos, so their bytes count on every page): a WebP data URL, or JPEG where WebP is missing. */
 export async function cropAvatarSquare(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const side = Math.min(bitmap.width, bitmap.height);
-  const outSize = Math.min(512, side);
+  const outSize = Math.min(320, side);
   const sx = Math.floor((bitmap.width - side) / 2);
   const sy = Math.floor((bitmap.height - side) / 2);
 

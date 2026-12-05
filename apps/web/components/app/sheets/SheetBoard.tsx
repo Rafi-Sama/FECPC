@@ -1,4 +1,5 @@
 'use client';
+import './sheets.styles.css';
 import { ProfileLink } from '@/components/app/shared/ProfileProvider';
 import { useState } from 'react';
 import { can, rankFor, type Sheet, type SheetSuggestion } from '@fecpc/contracts';
@@ -222,7 +223,7 @@ function Problems({ problems, extra }: { problems: Row[]; extra?: React.ReactNod
               aria-pressed={status === k}
               onClick={() => setStatus(k)}
             >
-              {l} <span className="opacity-60">{n[k]}</span>
+              {l} <span className="opacity-80">{n[k]}</span>
             </button>
           ))}
         </div>
@@ -598,7 +599,7 @@ export function CuratedTab() {
   const cur = list.find((x) => x.id === pick) ?? list[0];
   return (
     <>
-      <div className="shx-cards col-span-full" role="tablist" aria-label="Curated sheets">
+      <div className="shx-cards col-span-full" role="group" aria-label="Curated sheets">
         {list.map((x) => {
           const d = x.problems.filter((p) => isSolved(p.id)).length;
           const t = topTag(x);
@@ -610,8 +611,7 @@ export function CuratedTab() {
           return (
             <button
               key={x.id}
-              role="tab"
-              aria-selected={cur?.id === x.id}
+              aria-pressed={cur?.id === x.id}
               className={`shx-cs${cur?.id === x.id ? ' on' : ''}`}
               style={css({ '--r': tier(avg) })}
               onClick={() => (setPick(x.id), setForm(null))}

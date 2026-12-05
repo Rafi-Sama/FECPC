@@ -1,3 +1,5 @@
+/* Entrances start at opacity 0.01, not 0: the same look, but Chrome counts the element as painted from the first
+ frame, so staggered cards do not push Largest Contentful Paint past hydration. */
 /* Officer screens (Run → Workspace, Desk, People). Values from the officer mockups, on the theme's own variables. */
 @layer components {
   .ws {
@@ -121,7 +123,7 @@
     border-color: var(--acc);
   }
   .ws-chip span {
-    opacity: 0.6;
+    opacity: 0.8;
   }
 
   /* board */
@@ -556,7 +558,7 @@
 
   @keyframes ws-up {
     from {
-      opacity: 0;
+      opacity: 0.01;
       transform: translateY(10px);
     }
   }
@@ -1542,7 +1544,7 @@
     color: var(--dim);
   }
   .ws-arow em {
-    color: var(--c);
+    color: color-mix(in oklab, var(--c), var(--ink) 50%); /* the area hue, at 4.5:1 for 12px text */
   }
   .ws-arow span {
     min-width: 0;

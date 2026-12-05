@@ -1,4 +1,5 @@
 'use client';
+import './arena.styles.css';
 import { ProfileLink } from '@/components/app/shared/ProfileProvider';
 import { useMore } from '@/components/site/More';
 import { useEffect, useMemo, useState } from 'react';
@@ -346,7 +347,7 @@ export function Ranks() {
                   {m.name}
                 </span>
               </ProfileLink>
-              <div className="a-mono a-mute" style={{ fontSize: 11.5 }}>
+              <div className="a-mono a-mute" style={{ fontSize: 12 }}>
                 {m.handle && `@${m.handle} · `}
                 {cfTitle(m.rating)}
               </div>
@@ -373,11 +374,10 @@ export function Ranks() {
   );
 }
 
-const kudosOf = (counts: Record<string, number>, id: string) => counts[`member:${id}`] ?? 0;
 const BADGE_COL = ['#FFD23F', '#38E1F0', '#FF4F8B', '#5CF08A', '#7B93FF'];
 
 export function Trophies() {
-  const { s, me, members, counts, sheets } = useStore();
+  const { s, me, members, sheets } = useStore();
   const clubRounds = useClubRounds();
   const { data } = useJudge();
   const { isSolved } = useSolved();
@@ -400,7 +400,7 @@ export function Trophies() {
     [
       'Most kudos',
       top(
-        (m) => kudosOf(counts.kudos, m.id),
+        (m) => m.kudos ?? 0,
         (n) => `♥ ${n}`,
       ),
     ],
@@ -422,7 +422,7 @@ export function Trophies() {
   const rating = data?.rating ?? me.cf_rating ?? 0;
   const rounds = data?.history.length ?? clubRounds.get(me.id)?.length ?? 0;
   const streak = me.current_streak ?? me.streak;
-  const kudos = kudosOf(counts.kudos, me.id); // the total: profile, ideas and milestones
+  const kudos = s.kudosReceived; // the total: profile, ideas and milestones
   const week = sheets.find((x) => x.kind === 'weekly');
   const weekDone = week?.problems.filter((p) => isSolved(p.id)).length ?? 0;
   const badges = badgeList({
@@ -452,7 +452,8 @@ export function Trophies() {
 
   return (
     <>
-      {champ && (
+      {/* Drawn before the roster arrives (it loads after paint), so nothing below jumps when it does. */}
+      {(champ || !members.length) && (
         <section className="a-box a-champ">
           <Crown w={56} />
           <div style={{ minWidth: 0 }}>
@@ -466,13 +467,16 @@ export function Trophies() {
                 overflowWrap: 'anywhere',
               }}
             >
-              {champ.name}
+              {champ?.name ?? '—'}
             </div>
             <div className="a-mono a-mute" style={{ fontSize: 12 }}>
-              {champ.xp.toLocaleString('en')} XP ·{' '}
-              {champ.id === me.id
-                ? 'that is you'
-                : `${(champ.xp - myXp).toLocaleString('en')} ahead of you`}
+              {!champ
+                ? '\u00a0'
+                : `${champ.xp.toLocaleString('en')} XP · ${
+                    champ.id === me.id
+                      ? 'that is you'
+                      : `${(champ.xp - myXp).toLocaleString('en')} ahead of you`
+                  }`}
             </div>
           </div>
         </section>
@@ -511,7 +515,7 @@ export function Trophies() {
               className={`a-badge ${pct >= 1 ? 'got' : ''}`}
               style={
                 {
-                  '--c': pct >= 1 ? col : '#6E64A0',
+                  '--c': pct >= 1 ? col : '#8A80BE', // locked: still 4.5:1 on the arena panel
                   '--bd': pct >= 1 ? col : 'var(--a-line)',
                 } as React.CSSProperties
               }
@@ -537,7 +541,7 @@ export function Trophies() {
                   {desc}
                 </div>
                 <Blocks v={v} of={goal} on={pct >= 1 ? col : '#A79BD6'} thin />
-                <div className="a-mono a-mute" style={{ fontSize: 11, marginTop: 5 }}>
+                <div className="a-mono a-mute" style={{ fontSize: 12, marginTop: 5 }}>
                   {pct >= 1
                     ? 'unlocked'
                     : `${Math.min(v, goal).toLocaleString('en')} / ${goal.toLocaleString('en')}`}
@@ -729,7 +733,7 @@ export function Challenges() {
                 </div>
               )}
               {before.length > 0 && (
-                <div className="a-mono" style={{ fontSize: 11.5, color: '#7D72AE', marginTop: 6 }}>
+                <div className="a-mono" style={{ fontSize: 12, color: '#8A80BE', marginTop: 6 }}>
                   already solved before: {before.map((x) => name(x.id)).join(', ')}
                   {ch.earlier > before.length && ` and ${ch.earlier - before.length} more`}
                 </div>

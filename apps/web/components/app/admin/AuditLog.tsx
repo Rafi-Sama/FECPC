@@ -225,9 +225,9 @@ export function AuditLog() {
       <div className="ws-days">
         {days.map(([k, list]) => (
           <section key={k}>
-            <h3 className="label">
+            <h2 className="label">
               {dayLabel(k)} · {list.length}
-            </h3>
+            </h2>
             <div>
               {list.map((r) => {
                 const c = { '--c': HUE[r.area] ?? HUE.Other } as React.CSSProperties;

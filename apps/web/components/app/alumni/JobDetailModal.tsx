@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import Image from 'next/image';
 import { useEffect, useRef, type RefObject } from 'react';
 import type { AlumniJob } from '@fecpc/contracts';

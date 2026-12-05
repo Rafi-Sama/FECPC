@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import React, { useState } from 'react';
 import type {
   InterviewProblem,

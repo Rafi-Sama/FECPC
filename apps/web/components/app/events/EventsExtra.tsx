@@ -1,4 +1,5 @@
 'use client';
+import './events.styles.css';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { ClubEvent } from '@fecpc/contracts';
@@ -63,11 +64,12 @@ export function EventsCalendar({ events }: { events: ClubEvent[] }) {
         </div>
         <div
           className="cal2 [display:grid] gap-[4px] my-3 mx-0 grid-cols-[repeat(7,_minmax(0,_1fr))]"
-          role="grid"
+          // A group of day buttons, each labelled with its date and events: an ARIA grid would need row elements.
+          role="group"
           aria-label={name}
         >
           {DOW.map((d) => (
-            <span key={d} className="cal2-dow" role="columnheader">
+            <span key={d} className="cal2-dow" aria-hidden>
               {d}
             </span>
           ))}
@@ -87,7 +89,6 @@ export function EventsCalendar({ events }: { events: ClubEvent[] }) {
               <button
                 key={d}
                 type="button"
-                role="gridcell"
                 className={cls}
                 aria-pressed={d === day}
                 aria-label={`${i + 1} ${name}: ${es.map((e) => e.title).join(', ')}`}
@@ -98,7 +99,7 @@ export function EventsCalendar({ events }: { events: ClubEvent[] }) {
                 <i>{es.length > 1 ? es.length : ''}</i>
               </button>
             ) : (
-              <span key={d} role="gridcell" className={cls}>
+              <span key={d} className={cls}>
                 {i + 1}
               </span>
             );

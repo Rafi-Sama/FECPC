@@ -1,4 +1,5 @@
 'use client';
+import './events.styles.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../Store';

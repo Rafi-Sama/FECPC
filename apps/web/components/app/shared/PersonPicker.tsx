@@ -1,4 +1,5 @@
 'use client';
+import './shared.styles.css';
 // A searchable people dropdown (the style of "add a teammate" on the ICPC page), in place of a <select>.
 import { useEffect, useRef, useState } from 'react';
 import { usePopover } from './usePopover';

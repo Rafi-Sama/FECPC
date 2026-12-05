@@ -51,7 +51,13 @@ import {
   listRecentMilestones,
 } from '../src/modules/member-area/milestones.ts';
 import { setup } from '../src/db/seed-data.ts';
-import { loadState, today } from '../src/modules/member-area/state.ts';
+import {
+  applicants,
+  duesMembers,
+  loadRoster,
+  loadState,
+  today,
+} from '../src/modules/member-area/state.ts';
 import { CONTRIBUTION } from '@fecpc/content/member-area';
 
 process.env.DATABASE_URL = (
@@ -206,7 +212,7 @@ test('visibility: each role receives only the datasets it has a capability for',
     president = await st('tanvir'),
     cpHead = await st('nadia');
   assert.deepEqual(Object.keys(member.office), []);
-  assert.deepEqual([member.s.queue, member.s.exp, member.s.apps], [{}, {}, {}]);
+  assert.deepEqual([member.s.queue, member.s.exp, member.office.recruit], [{}, {}, undefined]);
   await refused(403, auditQuery(db(), 'tasnim', {}));
   assert.deepEqual(Object.keys(cpHead.office).sort(), ['ops']);
   assert.deepEqual(Object.keys(treasurer.office).sort(), [
@@ -469,7 +475,7 @@ test('sync: registrations, kudos and poll votes are counted across members', asy
   const seen = await st('tasnim');
   const list = (await eventsQuery(db(), 'tasnim', { action: 'list' })) as ClubEvent[];
   assert.equal(list.find((e) => e.id === 'git-night')!.taken, 2);
-  assert.equal(seen.counts.kudos['member:shuvo'], 1);
+  assert.equal((await loadRoster(db(), 'tasnim'))!.find((m) => m.id === 'shuvo')!.kudos, 1);
   assert.deepEqual(seen.counts.votes[p1], { Sunday: 1, Saturday: 1 });
   await refused(403, act('priya', { type: 'deletePoll', id: p1 }));
   await act('sadia', { type: 'deletePoll', id: p1 });
@@ -961,7 +967,7 @@ test('recruitment: links are officer-only; the form is validated; batch comes fr
   await refused(409, apply(db(), { ...form, email: 'tasnim@fecpc.example' })); // already a member
   await apply(db(), form);
   await refused(409, apply(db(), form));
-  const row = (await st('sadia')).office.recruit!.applicants.find((a) => a.name === 'Rina Akter')!;
+  const row = (await applicants(db(), 'sadia')).find((a) => a.name === 'Rina Akter')!;
   assert.deepEqual(
     [row.batch, row.phone, row.email, row.photo, row.answers],
     [26, '01712345678', 'rina@example.com', true, [{ q: 'Own a laptop?', a: 'yes' }]],
@@ -1055,7 +1061,7 @@ test('recruitment: CSV rows become pending applicants, deduplicated; a rejection
     rows: [row(1), row(2), row(3, 'CSV1@example.com'), row(4, 'tasnim@fecpc.example')],
   })) as string;
   assert.match(info, /^2 applicants added for review\. 2 skipped/);
-  const mine = (await st('sadia')).office.recruit!.applicants.filter((a) => a.link === link.id);
+  const mine = (await applicants(db(), 'sadia')).filter((a) => a.link === link.id);
   assert.deepEqual(
     mine.map((a) => [a.status, a.batch, a.src, a.photo]),
     [
@@ -1087,10 +1093,15 @@ test("recruitment: bulk decisions skip decided applicants; deleting a link keeps
     phone: '01811111111',
   });
   await act('sadia', { type: 'recruitImport', id: link.id, rows: [1, 2, 3, 4].map(row) });
-  const ids = (await st('sadia')).office
-    .recruit!.applicants.filter((a) => a.link === link.id)
-    .map((a) => a.id);
+  const ids = (await applicants(db(), 'sadia')).filter((a) => a.link === link.id).map((a) => a.id);
   await refused(403, act('tasnim', { type: 'recruitDecide', ids, to: 'accepted' }));
+  await refused(403, applicants(db(), 'tasnim'));
+  const pending = (await st('sadia')).office.recruit!;
+  assert.equal(
+    pending.pending,
+    (await applicants(db(), 'sadia')).filter((a) => a.status === 'pending').length,
+  );
+  assert.ok(pending.latest.length <= 3 && pending.latest.every((a) => a.status === 'pending'));
   await refused(400, act('sadia', { type: 'recruitDecide', ids: [], to: 'accepted' }));
   const note = (await act('sadia', {
     type: 'recruitDecide',
@@ -1114,7 +1125,9 @@ test("recruitment: bulk decisions skip decided applicants; deleting a link keeps
     false,
   );
   assert.deepEqual(
-    left.applicants.filter((a) => a.name.startsWith('Bulk')).map((a) => [a.status, a.link]),
+    (await applicants(db(), 'sadia'))
+      .filter((a) => a.name.startsWith('Bulk'))
+      .map((a) => [a.status, a.link]),
     [
       ['accepted', null],
       ['accepted', null],
@@ -2857,9 +2870,7 @@ test('mail: acceptances and event approvals are emailed with the saved designs; 
         },
       ],
     });
-    const app = (await st('sadia')).office.recruit!.applicants.find(
-      (a) => a.name === 'Mail Person',
-    )!;
+    const app = (await applicants(db(), 'sadia')).find((a) => a.name === 'Mail Person')!;
     const note = (await act('sadia', {
       type: 'decide',
       kind: 'application',
@@ -3133,7 +3144,7 @@ test('finance: officers keep the payment methods; the dues sheet says who owes a
   );
   await act('anika', { type: 'setWallets', wallets: keep });
 
-  const sheet = (await st('anika')).office.dues!.members;
+  const sheet = await duesMembers(db(), 'anika');
   assert.ok(sheet.length > 0);
   for (const m of sheet) {
     assert.equal(m.paid + m.waiting + m.unpaid, m.bills.length);
@@ -3141,6 +3152,14 @@ test('finance: officers keep the payment methods; the dues sheet says who owes a
     assert.equal(m.since === null, m.overdue === 0);
   }
   assert.equal((await st('tasnim')).office.dues, undefined);
+  await refused(403, duesMembers(db(), 'tasnim'));
+  // The state carries only the totals of that list.
+  const d = (await st('anika')).office.dues!;
+  assert.equal(d.overdue, sheet.filter((m) => m.overdue > 0).length);
+  assert.equal(
+    d.owed,
+    sheet.reduce((a, m) => a + m.owed, 0),
+  );
 });
 
 test('add member: President or Super Admin, one account per email, role set before the first sign-in', async () => {
@@ -3375,7 +3394,7 @@ test('treasury: back to waiting, a large expense rejected at once, cash, reminde
   await act('anika', { type: 'decide', kind: 'expense', id: big.id, to: 'rejected' });
 
   // Cash: the oldest open bill, verified on the spot by someone else.
-  const who = (await st('anika')).office.dues!.members.find(
+  const who = (await duesMembers(db(), 'anika')).find(
     (m) => m.unpaid > 0 && !['anika', 'priya'].includes(m.id),
   )!.id;
   const cashBill = await openBill(who);

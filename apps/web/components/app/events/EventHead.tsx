@@ -1,4 +1,5 @@
 'use client';
+import './events.styles.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   EVENT_STATUS_LABEL,
@@ -17,8 +18,6 @@ const sectionPadOpenEnd =
 const sectionPad =
   '[.ev-detail_&]:p-[24px_32px] max-[601px]:[.ev-detail_&]:p-[18px_20px] max-[641px]:[.ev-detail_&&]:p-4';
 
-const hasPattern =
-  '[.ev-detail_.banner&]:[background-image:repeating-linear-gradient(_135deg,_rgba(255,_255,_255,_0.07)_0_14px,_transparent_14px_28px_)] [.ev-detail_.banner&]:[background-size:56px_56px] [.ev-detail_.banner&]:[animation:ev-drift_8s_linear_infinite]'; // was .has-pattern
 const evMetaStatus =
   '[.ev-detail_.meta_&]:flex [.ev-detail_.meta_&]:items-center [.ev-detail_.meta_&]:gap-2 [.ev-detail_.meta_&]:font-semibold [.ev-detail_.meta_&]:text-[14px] [.ev-detail_.meta_&]:uppercase [.ev-detail_.meta_&]:tracking-[0.05em] [.ev-detail_.meta_&]:text-hi [.ev-detail_.meta_&]:cursor-pointer [.ev-detail_.meta_&]:w-full [.ev-detail_.meta_&]:min-w-0 [.ev-detail_.meta_&]:whitespace-nowrap [.ev-detail_.meta_&]:overflow-hidden [.ev-detail_.meta_&]:text-ellipsis'; // was .ev-meta-status
 const evStatusDot = `[.ev-detail_.meta_&]:w-[8px] [.ev-detail_.meta_&]:h-[8px] [.ev-detail_.meta_&]:[border-radius:50%] [.ev-detail_.meta_&]:inline-block [.ev-detail_.meta_&]:flex-none [.ev-detail_.meta_&]:[background:var(--acc)] [.ev-detail_.meta_&[data-status='draft']]:[background:var(--mut)] [.ev-detail_.meta_&[data-status='published']]:[background:var(--hi)] [.ev-detail_.meta_&[data-status='open']]:[background:#10b981] [.ev-detail_.meta_&[data-status='ongoing']]:[background:var(--acc)] [.ev-detail_.meta_&[data-status='closed']]:[background:#f59e0b] [.ev-detail_.meta_&[data-status='completed']]:[background:var(--dim)] [.ev-detail_.meta_&[data-status='cancelled']]:[background:var(--bad)]`; // was .ev-status-dot
@@ -135,11 +134,7 @@ export function EventHead({
     return (
       <main className="flex flex-col gap-8">
         <div className="post">
-          <div
-            className={`banner${!e.banner ? ` ${hasPattern}` : ''}`}
-            data-type={e.type}
-            style={bannerStyle(e.banner)}
-          />
+          <div className="banner ev-ban" data-type={e.type} style={bannerStyle(e.banner)} />
           <div className={sectionPadOpenEnd}>
             <h1 className="title m-0 cursor-default">{e.title}</h1>
             <div className="meta">
@@ -283,7 +278,8 @@ export function HeadFields({
         <div
           role="button"
           tabIndex={0}
-          className={`banner${!v.banner ? ` ${hasPattern}` : ''}`}
+          className="banner ev-ban"
+          data-type={v.type}
           aria-label="Upload banner image"
           title="Click anywhere to choose or change banner image (1200 × 630)"
           style={bannerStyle(v.banner ?? null)}
@@ -314,7 +310,7 @@ export function HeadFields({
               r.readAsDataURL(f);
             }}
           />
-          <span className="up">
+          <span className="ev-up">
             <svg
               width="22"
               height="22"

@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import React from 'react';
 import type { AlumniJob } from '@fecpc/contracts';
 import { HighlightMatch } from './HighlightMatch';
@@ -92,16 +93,8 @@ export function JobCard({
     <article
       style={{ '--i': index % 30 } as React.CSSProperties}
       className={`job job-in ${job.source === 'fetched' ? 'fetched' : 'manual'} ${isClosed ? 'closed' : ''} ${isSoon ? 'soon' : ''} relative [background:var(--panel)] [border:2px_solid_var(--line2)] overflow-hidden flex flex-col cursor-pointer [transition:transform_0.14s_ease,_box-shadow_0.14s_ease]`}
-      tabIndex={0}
-      role="button"
-      aria-label={`${job.title || job.role} at ${job.company}, ${job.location || 'Remote'}. ${statusText}. View details.`}
+      // The whole card opens the job for a mouse; keyboards and screen readers use the title's link.
       onClick={() => onOpenDetail(job)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onOpenDetail(job);
-        }
-      }}
     >
       {/* 76px Header Band matching Alumni-Jobs.html */}
       <div
@@ -109,7 +102,7 @@ export function JobCard({
         style={{ background: bandBg }}
       >
         {/* Source label at top-left */}
-        <span className="m top-4 left-5 absolute text-on [font:11px_ui-monospace,_Menlo,_Consolas,_monospace] tracking-[.06em] uppercase z-[1]">
+        <span className="m top-4 left-5 absolute text-on [font:12px_ui-monospace,_Menlo,_Consolas,_monospace] tracking-[.06em] uppercase z-[1]">
           {job.source === 'fetched' ? 'Public board · Job' : 'Alumni · Job'}
         </span>
 
@@ -162,11 +155,20 @@ export function JobCard({
         </div>
 
         {/* Title */}
-        <h3 className="mt-3 mx-0 mb-1 text-[19px] leading-[1.25] font-semibold tracking-[-.2px]">
-          <span className="text-ink [text-decoration:none]">
+        <h2 className="mt-3 mx-0 mb-1 text-[19px] leading-[1.25] font-semibold tracking-[-.2px]">
+          <a
+            className="text-ink [text-decoration:none]"
+            href={`/club/alumni/jobs/${job.id}`}
+            aria-label={`${job.title || job.role} at ${job.company}, ${job.location || 'Remote'}. ${statusText}.`}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onOpenDetail(job);
+            }}
+          >
             <HighlightMatch text={job.title || job.role} query={highlightQuery} />
-          </span>
-        </h3>
+          </a>
+        </h2>
 
         {/* Company in mono */}
         <div className="co mb-4.5 [font:13px_ui-monospace,_Menlo,_Consolas,_monospace] tracking-[.02em] text-mut">
@@ -175,12 +177,12 @@ export function JobCard({
 
         {/* Foot with status dot and View details affordance */}
         <div className="foot pt-3.5 mt-auto flex justify-between items-center [border-top:1px_solid_var(--line)] gap-2">
-          <span className="m text-ink flex items-center gap-2 [font:11px_ui-monospace,_Menlo,_Consolas,_monospace] tracking-[.06em] uppercase">
+          <span className="m text-ink flex items-center gap-2 [font:12px_ui-monospace,_Menlo,_Consolas,_monospace] tracking-[.06em] uppercase">
             <i className="w-[9px] h-[9px] inline-block" style={{ background: statusDotColor }} />
             {statusText}
           </span>
 
-          <span className="m text-ink [font:11px_ui-monospace,_Menlo,_Consolas,_monospace] tracking-[.06em] uppercase">
+          <span className="m text-ink [font:12px_ui-monospace,_Menlo,_Consolas,_monospace] tracking-[.06em] uppercase">
             View details →
           </span>
         </div>

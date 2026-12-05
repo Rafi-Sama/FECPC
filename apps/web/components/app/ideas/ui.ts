@@ -1,3 +1,4 @@
+import './ideas.styles.css';
 import type { IdeaType } from '@fecpc/contracts';
 
 export const ideaSubmitFoot =

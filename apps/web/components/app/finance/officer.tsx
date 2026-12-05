@@ -1,4 +1,5 @@
 'use client';
+import './finance.styles.css';
 import { useMore } from '@/components/site/More';
 // Finance pieces shared with Run → Treasury: the panel style, CSV export, bill labels, the money-flow chart, the
 // receipt, and a committee member's own expense requests. The officer work itself lives in Treasury.

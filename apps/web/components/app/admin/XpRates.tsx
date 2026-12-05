@@ -1,4 +1,5 @@
 'use client';
+import './admin.styles.css';
 // Super Admin: how much XP everything is worth. Totals are recomputed with the new amounts for everyone at once,
 // and each member's XP history shows the change as its own line.
 import { useEffect, useState } from 'react';

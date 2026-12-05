@@ -1,4 +1,5 @@
 'use client';
+import './alumni.styles.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RoadmapTreeCanvas } from './RoadmapTreeCanvas';
 import { TopicDrawer } from './TopicDrawer';
@@ -399,9 +400,9 @@ export function PrepTab({
               {visibleRoadmaps.map((r, i) => (
                 <div key={r.id} className="ln-prep" style={{ animationDelay: `${i * 0.05}s` }}>
                   <div className="min-w-0">
-                    <h3 className="ln-prep-t">
+                    <h2 className="ln-prep-t">
                       <HighlightMatch text={r.name} query={prepSearch} />
-                    </h3>
+                    </h2>
                     <p className="shx-mono mt-1">
                       <HighlightMatch
                         text={`${r.description ? `${r.description} · ` : ''}${r.topicCount} topics`}

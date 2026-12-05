@@ -29,7 +29,7 @@ export default function QuizPage() {
               aria-pressed={bank}
               onClick={() => setBank(true)}
             >
-              Question bank <span className="opacity-60">{quizBank?.length ?? 0}</span>
+              Question bank <span className="opacity-80">{quizBank?.length ?? 0}</span>
             </button>
           </div>
           <span className="shx-mono">Members get five a day</span>

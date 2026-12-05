@@ -1,4 +1,5 @@
 'use client';
+import './interview-prep.styles.css';
 import { useOpenProfile } from '@/components/app/shared/ProfileProvider';
 import Link from 'next/link';
 import { useState } from 'react';

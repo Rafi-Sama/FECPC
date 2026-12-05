@@ -5,19 +5,24 @@ import { JobCard } from './JobCard';
 import type { AlumniJob } from '@fecpc/contracts';
 import { useStore } from '@/components/app/Store';
 import { can } from '@fecpc/contracts';
-import { JOBS_FIRST, seen } from './list';
+import { JOBS_FIRST, keptFirst, seen, type Seed } from './list';
 
 // Opened on demand: the dialog's code loads when it is first shown.
 const JobDetailModal = dynamic(() => import('./JobDetailModal').then((m) => m.JobDetailModal));
 const PostJobModal = dynamic(() => import('./PostJobModal').then((m) => m.PostJobModal));
 
 export function JobsTab({
+  seed,
+  job,
   searchQuery,
   activeJobId,
   onSelectJob,
   onCountChange,
   onShowToast,
 }: {
+  seed?: Seed;
+  /** The job this route opens, from the server. */
+  job?: AlumniJob | null;
   searchQuery?: string;
   activeJobId?: number | null;
   onSelectJob?: (id: number | null) => void;
@@ -32,14 +37,15 @@ export function JobsTab({
   const [sort, setSort] = useState<'soon' | 'new' | 'vac'>('soon');
   const [source, setSource] = useState<'' | 'manual' | 'fetched'>('');
 
-  const kept = searchQuery
-    ? undefined
-    : (seen.get(JSON.stringify(JOBS_FIRST)) as { jobs: AlumniJob[]; total: number } | undefined);
+  const seeded = keptFirst<{ jobs: AlumniJob[]; total: number }>(JOBS_FIRST, seed);
+  const kept = searchQuery ? undefined : seeded;
   const [jobs, setJobs] = useState<AlumniJob[]>(kept?.jobs ?? []);
   const [total, setTotal] = useState(kept?.total ?? 0);
   const [loading, setLoading] = useState(!kept);
 
-  const [selectedJob, setSelectedJob] = useState<AlumniJob | null>(null);
+  const [selectedJob, setSelectedJob] = useState<AlumniJob | null>(
+    job && job.id === activeJobId ? job : null,
+  );
   const [postModalOpen, setPostModalOpen] = useState(false);
 
   // Only the latest request may fill the list: an older, slower answer arriving later is dropped.
@@ -106,15 +112,38 @@ export function JobsTab({
     return () => clearTimeout(t);
   }, [fetchJobs]);
 
-  // Sync activeJobId from props
+  // The open job follows the route: from the list, or (a job outside this page of it) loaded by its id.
+  const shownId = useRef(selectedJob?.id ?? null);
   useEffect(() => {
-    if (activeJobId && jobs.length > 0) {
-      const found = jobs.find((j) => j.id === activeJobId);
-      if (found) setSelectedJob(found);
-    } else if (!activeJobId) {
-      setSelectedJob(null);
+    if (!activeJobId) {
+      shownId.current = null;
+      return setSelectedJob(null);
     }
-  }, [activeJobId, jobs]);
+    const found = jobs.find((j) => j.id === activeJobId);
+    if (found) {
+      shownId.current = found.id;
+      return setSelectedJob(found);
+    }
+    if (loading || shownId.current === activeJobId) return;
+    let live = true;
+    void fetch('/api/alumni', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'listAlumniJobs', id: activeJobId }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { jobs?: AlumniJob[] } | null) => {
+        const one = d?.jobs?.[0];
+        if (live && one) {
+          shownId.current = one.id;
+          setSelectedJob(one);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [activeJobId, jobs, loading]);
 
   const handleOpenDetail = (job: AlumniJob) => {
     setSelectedJob(job);
